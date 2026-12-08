@@ -50,61 +50,57 @@ def obtener_posiciones_traccar_local() -> List[Dict[str, Any]]:
         print(f"⚠️ Error de conexión con Traccar local: {e}")
         return []
 
-def obtener_coordenadas_taxista(device_id: str = "Taxi1") -> Optional[Dict[str, float]]:
-    """
-    Busca la posición GPS actual de un taxi comparando identificadores, uniqueId y nombres en Traccar,
-    o consultando directamente la posición del dispositivo si no está en el feed general.
-    """
-    target_id = str(device_id).strip()
-    target_id_lower = target_id.lower()
-    
-    headers, auth = _obtener_cabeceras_y_auth()
 
-    # 1. Intentar buscar primero el ID interno del dispositivo en Traccar por su uniqueId (placa) o name
-    matching_device_id = None
-    try:
-        resp_devices = requests.get(f"{TRACCAR_URL}/api/devices", headers=headers, auth=auth, timeout=3.0)
-        if resp_devices.status_code == 200:
-            devices = resp_devices.json()
-            for d in devices:
-                d_name = str(d.get("name", "")).strip().lower()
-                d_uniq = str(d.get("uniqueId", "")).strip().lower()
-                if d_name == target_id_lower or d_uniq == target_id_lower:
-                    matching_device_id = d.get("id")
-                    break
-    except Exception as e:
-        print(f"⚠️ Error al consultar dispositivos en Traccar: {e}")
-
-    # Si el dispositivo no existe en Traccar, puedes optar por auto-registrarse o retornar None
-    if not matching_device_id:
-        print(f"⚠️ El dispositivo '{target_id}' no está registrado en Traccar.")
+def obtener_coordenadas_taxista(placa: str = "") -> Optional[Dict[str, Any]]:
+    target_placa = str(placa).strip().upper()
+    if not target_placa:
         return None
 
-    # 2. Consultar directamente las posiciones filtradas por el ID del dispositivo en Traccar (/api/positions?deviceId=ID)
+    # Forzar autenticación básica directa para evitar fallos de token nulo
+    auth = HTTPBasicAuth(TRACCAR_USER, TRACCAR_PASS)
+    headers = {"Accept": "application/json"}
+
     try:
-        resp_pos = requests.get(
-            f"{TRACCAR_URL}/api/positions", 
-            params={"deviceId": matching_device_id}, 
-            headers=headers, 
-            auth=auth, 
-            timeout=3.0
-        )
-        if resp_pos.status_code == 200:
-            positions = resp_pos.json()
-            if positions and len(positions) > 0:
-                # Tomamos la posición más reciente
-                pos = positions[-1]
+        # 1. Obtener dispositivos con autenticación garantizada
+        resp_devices = requests.get(f"{TRACCAR_URL}/api/devices", headers=headers, auth=auth, timeout=3.0)
+        if resp_devices.status_code != 200:
+            print(f"⚠️ Error 401/Auth en /api/devices: {resp_devices.status_code}")
+            return None
+        
+        devices = resp_devices.json()
+        matching_device_id = None
+
+        for d in devices:
+            d_name = str(d.get("name", "")).strip().upper()
+            d_uniq = str(d.get("uniqueId", "")).strip().upper()
+            if d_name == target_placa or d_uniq == target_placa:
+                matching_device_id = d.get("id")
+                break
+
+        if not matching_device_id:
+            return None
+
+        # 2. Consultar posiciones con la misma autenticación
+        resp_pos = requests.get(f"{TRACCAR_URL}/api/positions", headers=headers, auth=auth, timeout=3.0)
+        if resp_pos.status_code != 200:
+            return None
+        
+        positions = resp_pos.json()
+        for pos in positions:
+            if isinstance(pos, dict) and pos.get("deviceId") == matching_device_id:
                 lat = pos.get("latitude")
                 lon = pos.get("longitude")
                 if lat is not None and lon is not None:
                     return {
+                        "placa": target_placa,
                         "latitud": float(lat),
                         "longitud": float(lon),
                         "velocidad": float(pos.get("speed", 0.0)),
                         "ultima_actualizacion": pos.get("fixTime") or pos.get("serverTime")
                     }
+
     except Exception as e:
-        print(f"⚠️️ Error al consultar posición específica para deviceId {matching_device_id}: {e}")
+        print(f"⚠️ Excepción en serviceTraccar: {e}")
 
     return None
 
