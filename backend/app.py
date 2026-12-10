@@ -38,7 +38,8 @@ origins = [
 # 2. Agregar el Middleware de CORS a la aplicación
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,       # O usa ["*"] para permitir todos durante desarrollo
+    allow_origins=origins,
+    allow_origin_regex=r"https://.*\.onrender\.com",
     allow_credentials=True,
     allow_methods=["*"],         # Permite GET, POST, PATCH, DELETE, OPTIONS
     allow_headers=["*"],         # Permite Authorization, Content-Type, etc.
