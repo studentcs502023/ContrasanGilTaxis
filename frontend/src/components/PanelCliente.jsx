@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { buscarDireccionSanGil } from '../api/geocodingService';
-import { MapPin, Navigation, Search, Loader2, X, Car, User, PhoneCall, RefreshCw, Star, Bookmark, ShieldCheck } from 'lucide-react';
+import { MapPin, Navigation, Search, Loader2, X, Car, User, PhoneCall, RefreshCw, Star, Bookmark, ShieldCheck, Crown, Zap, Home, Briefcase, Clock } from 'lucide-react';
 
 export const PanelCliente = ({
   perfilPasajero,
@@ -12,7 +12,10 @@ export const PanelCliente = ({
   servicioActivo = null,
   posicionTaxiEnVivo = null, 
   onCancelarSolicitud,
-  onForzarSanGil
+  onForzarSanGil,
+  estadoVip = null,
+  onAbrirVip,
+  onViajeExpress,
 }) => {
   const [busqueda, setBusqueda] = useState('');
   const [sugerencias, setSugerencias] = useState([]);
@@ -182,8 +185,19 @@ export const PanelCliente = ({
           <div className="absolute h-16 w-16 rounded-full border-4 border-amber-400/20 animate-ping" />
         </div>
         <div>
-          <h4 className="font-bold text-base text-slate-100">Buscando taxis cercanos...</h4>
-          <p className="text-xs text-slate-400 mt-1">Notificando a los conductores disponibles en San Gil</p>
+          <h4 className="font-bold text-base text-slate-100 flex items-center justify-center gap-1.5">
+            Buscando taxis cercanos...
+            {estadoVip?.es_vip && (
+              <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full">
+                ⚡ Fast-Track
+              </span>
+            )}
+          </h4>
+          <p className="text-xs text-slate-400 mt-1">
+            {estadoVip?.es_vip
+              ? 'Prioridad VIP activa • Radio ampliado a 4 km • 7 min de espera'
+              : 'Notificando a los conductores disponibles en San Gil (1.5 km)'}
+          </p>
         </div>
         <button
           onClick={onCancelarSolicitud}
@@ -216,12 +230,49 @@ export const PanelCliente = ({
           </div>
         </div>
 
-        {perfilPasajero?.es_vip && (
-          <span className="flex items-center gap-1 text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full">
-            <Star className="h-3 w-3 fill-amber-400 text-amber-400" /> VIP
-          </span>
+        {onAbrirVip && (
+          <button
+            type="button"
+            onClick={onAbrirVip}
+            className={`flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-1 rounded-full border transition-all cursor-pointer ${
+              estadoVip?.es_vip || perfilPasajero?.es_vip
+                ? 'bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 border-amber-300 shadow-md shadow-amber-500/20'
+                : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/40'
+            }`}
+          >
+            <Crown className="h-3.5 w-3.5" />
+            <span>VIP</span>
+          </button>
         )}
       </div>
+
+      {/* Accesos rápidos Express 1-Clic si el usuario es VIP y tiene Casa/Trabajo */}
+      {estadoVip?.es_vip && (estadoVip.rutas_guardadas || []).some((r) => r.tipo_express === 'CASA' || r.tipo_express === 'TRABAJO') && (
+        <div className="mb-3 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1.5">
+          <div className="flex items-center justify-between text-[10px] font-bold text-amber-300 uppercase">
+            <span className="flex items-center gap-1"><Zap className="h-3 w-3" /> Viaje Express 1-Clic</span>
+            <span className="flex items-center gap-1 text-emerald-300"><Clock className="h-3 w-3" /> 7 min espera</span>
+          </div>
+          <div className="flex gap-2">
+            {estadoVip.rutas_guardadas
+              .filter((r) => r.tipo_express === 'CASA' || r.tipo_express === 'TRABAJO')
+              .map((ruta) => (
+                <button
+                  key={ruta.id}
+                  type="button"
+                  disabled={cargandoSolicitud}
+                  onClick={() => onViajeExpress && onViajeExpress(ruta.id)}
+                  title={`Enviar solicitud global (50.000m) hacia ${ruta.paradas?.[0]?.nombre || ruta.nombre}`}
+                  className="flex-1 py-1.5 px-2.5 rounded-lg bg-slate-900/90 hover:bg-amber-500 hover:text-slate-950 border border-amber-500/40 text-xs font-bold text-amber-200 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  {ruta.tipo_express === 'CASA' ? <Home className="h-3.5 w-3.5" /> : <Briefcase className="h-3.5 w-3.5" />}
+                  <span>{ruta.tipo_express === 'CASA' ? 'Casa' : 'Trabajo'}</span>
+                  <span className="text-[10px] opacity-80">🌐</span>
+                </button>
+              ))}
+          </div>
+        </div>
+      )}
 
       <div className="space-y-3">
         {favoritas.length > 0 && (

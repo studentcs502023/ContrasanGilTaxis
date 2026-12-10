@@ -1,3 +1,4 @@
+import asyncio
 import uvicorn
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
@@ -13,7 +14,8 @@ from routers.suscripciones_vip import apiSuscripcionesVip
 from routers.direcciones_favoritas import apiDireccionesFavoritas
 from routers.calificaciones import apiCalificaciones
 from routers.traccar.apiGps import router as traccar_router
-from fastapi.middleware.cors import CORSMiddleware
+from routers.traccar import trackingWS
+from routers.webhooks import apiWebhooks
 
 
 app = FastAPI(
@@ -69,6 +71,13 @@ app.include_router(apiSuscripcionesVip.router)
 app.include_router(apiDireccionesFavoritas.router)
 app.include_router(apiCalificaciones.router)
 app.include_router(traccar_router)
+app.include_router(trackingWS.router)
+app.include_router(apiWebhooks.router)
+
+
+@app.on_event("startup")
+async def iniciar_puente_tracking_ws():
+    asyncio.create_task(trackingWS.traccar_ws_bridge_loop())
 
 
 if __name__ == "__main__":

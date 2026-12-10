@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Optional
+from typing import Optional, List, Dict, Any
 from datetime import datetime
 from enum import Enum
 
@@ -27,6 +27,9 @@ class ViajeCreate(BaseModel):
     precio_estimado: Optional[float] = Field(6000.0, ge=0)
     metodo_pago: MetodoPago = MetodoPago.EFECTIVO
     radio_busqueda: Optional[float] = None
+    preferencias_vip: Optional[List[str]] = None
+    paradas: Optional[List[Dict[str, Any]]] = None
+    es_express: Optional[bool] = False
 
 
 # Esquema para actualizar el estado del viaje (Taxista / Cliente)
@@ -58,6 +61,13 @@ class ViajeResponse(BaseModel):
     taxista_nombre: Optional[str] = None
     taxista_telefono: Optional[str] = None
     taxista_placa: Optional[str] = None
+    traccar_device_id: Optional[str] = None
+
+    # Beneficios y metadatos VIP
+    es_prioridad_vip: bool = False
+    tiempo_espera_min: int = 3
+    preferencias_vip: List[str] = []
+    paradas: List[Dict[str, Any]] = []
 
     class Config:
         from_attributes = True

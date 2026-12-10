@@ -249,9 +249,9 @@ export const PanelTaxista = ({
 
             <span>📡 Dispositivos en Traccar:</span>
 
-            <span className="bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded font-mono">
+            <span className={`px-1.5 py-0.5 rounded font-mono ${posicionesGpsGlobales.length > 0 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'}`}>
 
-              {posicionesGpsGlobales.length} activos
+              {posicionesGpsGlobales.length > 0 ? `Conectado (${posicionesGpsGlobales.length})` : '0 activos'}
 
             </span>
 
@@ -265,7 +265,9 @@ export const PanelTaxista = ({
 
                 <div key={idx} className="flex justify-between items-center border-b border-slate-800/60 pb-1">
 
-                  <span className="text-slate-400">ID: {pos.deviceId || pos.id}</span>
+                  <span className="text-slate-300 font-semibold">
+                    {pos.uniqueId || pos.deviceName || `ID: ${pos.deviceId || pos.id}`}
+                  </span>
 
                   <span className="text-emerald-400 font-semibold">
 
@@ -302,6 +304,11 @@ export const PanelTaxista = ({
             <span className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
 
               <User className="h-4 w-4" /> Cliente Asignado
+              {servicioActivo.es_prioridad_vip && (
+                <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-1.5 py-0.5 rounded-full">
+                  ⚡ VIP ({servicioActivo.tiempo_espera_min || 7} min espera)
+                </span>
+              )}
 
             </span>
 
@@ -332,6 +339,22 @@ export const PanelTaxista = ({
               <span><strong className="text-slate-400">Destino:</strong> {servicioActivo.destino_texto || 'A convenir'}</span>
 
             </p>
+
+            {Array.isArray(servicioActivo.paradas) && servicioActivo.paradas.length > 1 && (
+              <p className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2 py-1">
+                <strong>Paradas:</strong> {servicioActivo.paradas.map((p) => p.nombre).join(' → ')}
+              </p>
+            )}
+
+            {Array.isArray(servicioActivo.preferencias_vip) && servicioActivo.preferencias_vip.length > 0 && (
+              <div className="flex flex-wrap gap-1 pt-1">
+                {servicioActivo.preferencias_vip.map((pref, i) => (
+                  <span key={i} className="text-[10px] bg-amber-500/15 text-amber-200 border border-amber-500/30 px-2 py-0.5 rounded-full">
+                    {pref}
+                  </span>
+                ))}
+              </div>
+            )}
 
           </div>
 
@@ -389,35 +412,68 @@ export const PanelTaxista = ({
 
               {solicitudesCercanas.map((solicitud) => (
 
-                <div key={solicitud.id} className="p-3 bg-slate-800 border border-slate-700 rounded-xl flex items-center justify-between">
+                <div
+                  key={solicitud.id}
+                  className={`p-3 rounded-xl border space-y-2 ${
+                    solicitud.es_prioridad_vip
+                      ? 'bg-amber-500/10 border-amber-500/50'
+                      : 'bg-slate-800 border-slate-700'
+                  }`}
+                >
 
-                  <div className="space-y-0.5">
+                  <div className="flex items-center justify-between gap-2">
 
-                    <div className="text-xs font-bold text-amber-400 flex items-center gap-1">
+                    <div className="space-y-0.5 min-w-0">
 
-                      <User className="h-3.5 w-3.5 text-blue-400" /> {solicitud.direccion_origen}
+                      <div className="text-xs font-bold text-amber-400 flex items-center gap-1.5 flex-wrap">
+
+                        <User className="h-3.5 w-3.5 text-blue-400 shrink-0" />
+                        <span className="truncate">{solicitud.direccion_origen}</span>
+                        {solicitud.es_prioridad_vip && (
+                          <span className="text-[10px] bg-amber-500 text-slate-950 font-extrabold px-1.5 py-0.5 rounded-full">
+                            ⚡ VIP FAST-TRACK
+                          </span>
+                        )}
+
+                      </div>
+
+                      <div className="text-[10px] text-slate-400">
+
+                        A {Math.round(solicitud.distancia_metros || 150)}m • <span className="text-emerald-400 font-semibold">${solicitud.precio_estimado || '6,900'} COP</span> • Espera: {solicitud.tiempo_espera_min || 3} min
+
+                      </div>
 
                     </div>
 
-                    <div className="text-[10px] text-slate-400">
+                    <button
 
-                      A {solicitud.distancia_metros || 150}m de ti • <span className="text-emerald-400 font-semibold">${solicitud.precio_estimado || '6,900'} COP</span>
+                      onClick={() => onAceptarCarrera(solicitud.id)}
 
-                    </div>
+                      className="bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold px-3 py-1.5 rounded-lg transition-colors shrink-0"
+
+                    >
+
+                      Aceptar
+
+                    </button>
 
                   </div>
 
-                  <button
+                  {Array.isArray(solicitud.preferencias_vip) && solicitud.preferencias_vip.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {solicitud.preferencias_vip.map((pref, i) => (
+                        <span key={i} className="text-[10px] bg-slate-900/90 text-amber-200 border border-amber-500/30 px-2 py-0.5 rounded-full">
+                          {pref}
+                        </span>
+                      ))}
+                    </div>
+                  )}
 
-                    onClick={() => onAceptarCarrera(solicitud.id)}
-
-                    className="bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold px-3 py-1.5 rounded-lg transition-colors shrink-0"
-
-                  >
-
-                    Aceptar
-
-                  </button>
+                  {Array.isArray(solicitud.paradas) && solicitud.paradas.length > 1 && (
+                    <p className="text-[10px] text-slate-300">
+                      🗺️ <strong>Paradas:</strong> {solicitud.paradas.map((p) => p.nombre).join(' → ')}
+                    </p>
+                  )}
 
                 </div>
 

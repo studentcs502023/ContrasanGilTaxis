@@ -1,3 +1,4 @@
+import json
 from typing import List, Optional
 from datetime import datetime
 from fastapi import HTTPException, status
@@ -5,8 +6,28 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
 from routers.viajes import models
+from routers.suscripciones_vip import serviceSuscripcionesVip
 # Importamos la función que se conecta a Traccar
 from routers.traccar.serviceTraccar import obtener_coordenadas_taxista
+
+
+def _parse_json_list(raw_value: Optional[str]) -> list:
+    if not raw_value:
+        return []
+    try:
+        parsed = json.loads(raw_value)
+        return parsed if isinstance(parsed, list) else []
+    except (json.JSONDecodeError, TypeError):
+        return []
+
+
+def _row_to_viaje_response(row: dict) -> models.ViajeResponse:
+    data = dict(row)
+    data["es_prioridad_vip"] = bool(data.get("es_prioridad_vip", False))
+    data["tiempo_espera_min"] = int(data.get("tiempo_espera_min") or 3)
+    data["preferencias_vip"] = _parse_json_list(data.pop("preferencias_vip_json", None))
+    data["paradas"] = _parse_json_list(data.pop("paradas_json", None))
+    return models.ViajeResponse(**data)
 
 
 def calcular_precio_oficial_sp(
@@ -38,6 +59,7 @@ def getViajeById(db: Session, viaje_id: int) -> models.ViajeResponse:
     """
     Obtiene los detalles del viaje haciendo JOIN directo mediante usuario_id.
     """
+    serviceSuscripcionesVip.ensure_vip_schema(db)
     sql = text("""
         SELECT 
             v.id, v.pasajero_id, v.taxista_id, v.barrio_origen, v.direccion_origen,
@@ -45,6 +67,7 @@ def getViajeById(db: Session, viaje_id: int) -> models.ViajeResponse:
             ST_X(v.origen_ubicacion) AS longitud_origen,
             v.destino_texto, v.estado, v.precio_estimado, v.metodo_pago, v.radio_busqueda,
             v.creado_en, v.finalizado_en,
+            v.es_prioridad_vip, v.tiempo_espera_min, v.preferencias_vip_json, v.paradas_json,
             u.nombre AS taxista_nombre,
             u.telefono AS taxista_telefono,
             t.placa AS taxista_placa,
@@ -62,7 +85,7 @@ def getViajeById(db: Session, viaje_id: int) -> models.ViajeResponse:
             detail="La solicitud de viaje no existe."
         )
 
-    return models.ViajeResponse(**row)
+    return _row_to_viaje_response(row)
 
 
 def crearSolicitud(db: Session, pasajero_id: int, datos: models.ViajeCreate):
@@ -90,19 +113,43 @@ def crearSolicitud(db: Session, pasajero_id: int, datos: models.ViajeCreate):
     else:
         precio_final = datos.precio_estimado
 
-    # CORRECCIÓN 1: Se agregó :radio_busqueda en los VALUES
+    serviceSuscripcionesVip.ensure_vip_schema(db)
+    estado_vip = serviceSuscripcionesVip.es_pasajero_vip_activo(db, pasajero_id)
+    es_vip = estado_vip["es_vip"]
+
+    if datos.radio_busqueda is not None and datos.radio_busqueda >= 50000:
+        radio_busqueda_val = datos.radio_busqueda
+    elif es_vip:
+        # Usuario VIP: radio ampliado a 4 km (4000 m)
+        radio_busqueda_val = max(float(datos.radio_busqueda or 0), 4000.0)
+    else:
+        # Usuario gratuito: 1.5 km (o el radio explícito enviado)
+        radio_busqueda_val = float(datos.radio_busqueda) if datos.radio_busqueda is not None else 1500.0
+
+    tiempo_espera_val = 7 if es_vip else 3
+    preferencias_lista = (
+        datos.preferencias_vip
+        if datos.preferencias_vip is not None
+        else (serviceSuscripcionesVip.obtener_etiquetas_preferencias(db, pasajero_id) if es_vip else [])
+    )
+    preferencias_json = json.dumps(preferencias_lista, ensure_ascii=False) if preferencias_lista else None
+    paradas_json = json.dumps(datos.paradas, ensure_ascii=False) if datos.paradas else None
+
     sql = text("""
         INSERT INTO solicitudes_viaje 
-        (pasajero_id, barrio_origen, direccion_origen, origen_ubicacion, destino_texto, precio_estimado, metodo_pago, radio_busqueda)
+        (pasajero_id, barrio_origen, direccion_origen, origen_ubicacion, destino_texto,
+         precio_estimado, metodo_pago, radio_busqueda, es_prioridad_vip, tiempo_espera_min,
+         preferencias_vip_json, paradas_json)
         VALUES 
-        (:pasajero_id, :barrio, :direccion, ST_GeomFromText(:punto), :destino, :precio, :pago, :radio_busqueda)
+        (:pasajero_id, :barrio, :direccion, ST_GeomFromText(:punto, 4326), :destino,
+         :precio, :pago, :radio_busqueda, :es_prioridad_vip, :tiempo_espera_min,
+         :preferencias_vip_json, :paradas_json)
     """)
     
     punto_wkt = f"POINT({datos.longitud_origen} {datos.latitud_origen})"
     metodo_pago_val = datos.metodo_pago.value if hasattr(datos.metodo_pago, 'value') else datos.metodo_pago
     
     try:
-        # CORRECCIÓN 2: Se agregó la variable radio_busqueda al diccionario de ejecución
         result = db.execute(sql, {
             "pasajero_id": pasajero_id,
             "barrio": datos.barrio_origen,
@@ -111,7 +158,11 @@ def crearSolicitud(db: Session, pasajero_id: int, datos: models.ViajeCreate):
             "destino": datos.destino_texto,
             "precio": precio_final,
             "pago": metodo_pago_val,
-            "radio_busqueda": getattr(datos, 'radio_busqueda', 500)
+            "radio_busqueda": radio_busqueda_val,
+            "es_prioridad_vip": es_vip,
+            "tiempo_espera_min": tiempo_espera_val,
+            "preferencias_vip_json": preferencias_json,
+            "paradas_json": paradas_json,
         })
         db.commit()
         
@@ -213,39 +264,54 @@ def getSolicitudesPendientesCercanas(
     if activo:
         return []
 
-    punto_ref = f"POINT({longitud} {latitud})"
+    serviceSuscripcionesVip.ensure_vip_schema(db)
+    radio_sp = max(int(radio_metros), 4000)
+    sql = text("CALL sp_obtener_solicitudes_cercanas(:lat, :lon, :radio)")
 
-    # CORRECCIÓN 3: Se incluyó el condicional (OR radio_busqueda >= 50000)
-    sql = text("""
-        SELECT 
-            id, 
-            pasajero_id, 
-            taxista_id, 
-            barrio_origen, 
-            direccion_origen,
-            ST_Y(origen_ubicacion) AS latitud_origen,
-            ST_X(origen_ubicacion) AS longitud_origen,
-            destino_texto, 
-            estado, 
-            precio_estimado, 
-            metodo_pago,
-            radio_busqueda,
-            creado_en, 
-            finalizado_en
-        FROM solicitudes_viaje
-        WHERE estado = 'SOLICITADO'
-          AND (
-              ST_Distance_Sphere(origen_ubicacion, ST_GeomFromText(:punto_ref, 4326)) <= :radio
-              OR radio_busqueda >= 50000
-          )
-        ORDER BY creado_en DESC
-    """)
-    
     try:
-        rows = db.execute(sql, {"punto_ref": punto_ref, "radio": radio_metros}).mappings().all()
-        return [models.ViajeResponse(**row) for row in rows]
+        rows = db.execute(
+            sql,
+            {"lat": latitud, "lon": longitud, "radio": radio_sp}
+        ).mappings().all()
+
+        if not rows:
+            return []
+
+        ids = [r["id"] for r in rows]
+        placeholders = ", ".join(f":id_{i}" for i in range(len(ids)))
+        params_ids = {f"id_{i}": vid for i, vid in enumerate(ids)}
+        extras_rows = db.execute(
+            text(f"""
+                SELECT id, es_prioridad_vip, tiempo_espera_min, preferencias_vip_json, paradas_json
+                FROM solicitudes_viaje
+                WHERE id IN ({placeholders})
+            """),
+            params_ids,
+        ).mappings().all()
+        extras_by_id = {e["id"]: e for e in extras_rows}
+
+        resultados: List[models.ViajeResponse] = []
+        for row in rows:
+            merged = dict(row)
+            extra = extras_by_id.get(merged["id"], {})
+            merged["es_prioridad_vip"] = bool(extra.get("es_prioridad_vip", False))
+            merged["tiempo_espera_min"] = int(extra.get("tiempo_espera_min") or 3)
+            merged["preferencias_vip_json"] = extra.get("preferencias_vip_json")
+            merged["paradas_json"] = extra.get("paradas_json")
+
+            dist = float(merged.get("distancia_metros") or 0.0)
+            radio_sol = float(merged.get("radio_busqueda") or radio_metros)
+            es_global = radio_sol >= 50000
+            es_vip_en_rango = merged["es_prioridad_vip"] and dist <= radio_sol
+
+            if es_global or es_vip_en_rango or dist <= radio_metros:
+                resultados.append(_row_to_viaje_response(merged))
+
+        # Fast-Track: solicitudes VIP saltan al principio de la cola de despacho
+        resultados.sort(key=lambda v: (not v.es_prioridad_vip, v.distancia_metros or 0.0))
+        return resultados
     except SQLAlchemyError as e:
-        print(f"Error en consulta espacial de radar: {e}")
+        print(f"Error al ejecutar sp_obtener_solicitudes_cercanas: {e}")
         return []
 
 

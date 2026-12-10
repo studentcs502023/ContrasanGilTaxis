@@ -25,26 +25,63 @@ def _obtener_cabeceras_y_auth():
     return headers, auth
 
 
-def obtener_posiciones_traccar_local() -> List[Dict[str, Any]]:
+def _traccar_get(path: str, timeout: float = 3.0) -> Optional[requests.Response]:
     """
-    Consulta todas las posiciones GPS activas en tiempo real desde Traccar local.
+    Ejecuta GET contra Traccar; si TRACCAR_TOKEN falla con 401, reintenta con HTTPBasicAuth.
     """
-    endpoint = f"{TRACCAR_URL}/api/positions"
+    url = f"{TRACCAR_URL}{path}"
     headers, auth = _obtener_cabeceras_y_auth()
+    resp = requests.get(url, headers=headers, auth=auth, timeout=timeout)
 
-    try:
-        response = requests.get(
-            endpoint, 
-            headers=headers, 
-            auth=auth, 
-            timeout=3.0
+    if resp.status_code == 401 and TRACCAR_TOKEN and TRACCAR_USER and TRACCAR_PASS:
+        resp = requests.get(
+            url,
+            headers={"Accept": "application/json"},
+            auth=HTTPBasicAuth(TRACCAR_USER, TRACCAR_PASS),
+            timeout=timeout,
         )
 
-        if response.status_code == 200:
-            return response.json()
-        
-        print(f"⚠️ Error {response.status_code} al consultar Traccar local: {response.text}")
-        return []
+    return resp
+
+
+def obtener_posiciones_traccar_local() -> List[Dict[str, Any]]:
+    """
+    Consulta todas las posiciones GPS activas en tiempo real desde Traccar local
+    y las enriquece con uniqueId, deviceName y deviceStatus desde /api/devices.
+    """
+    try:
+        resp_pos = _traccar_get("/api/positions", timeout=3.0)
+
+        if resp_pos is None or resp_pos.status_code != 200:
+            status_code = resp_pos.status_code if resp_pos is not None else "sin respuesta"
+            text = resp_pos.text if resp_pos is not None else ""
+            print(f"⚠️ Error {status_code} al consultar /api/positions en Traccar: {text}")
+            return []
+
+        positions = resp_pos.json()
+        if not isinstance(positions, list):
+            return []
+
+        devices_by_id: Dict[Any, Dict[str, Any]] = {}
+        try:
+            resp_dev = _traccar_get("/api/devices", timeout=3.0)
+            if resp_dev is not None and resp_dev.status_code == 200 and isinstance(resp_dev.json(), list):
+                devices_by_id = {d.get("id"): d for d in resp_dev.json() if isinstance(d, dict)}
+        except requests.exceptions.RequestException as e:
+            print(f"⚠️ No se pudo consultar /api/devices en Traccar: {e}")
+
+        for pos in positions:
+            if not isinstance(pos, dict):
+                continue
+            dev = devices_by_id.get(pos.get("deviceId"), {})
+            unique_id = dev.get("uniqueId")
+            device_name = dev.get("name")
+            pos["uniqueId"] = unique_id
+            pos["deviceName"] = device_name
+            pos["deviceStatus"] = dev.get("status")
+            pos["identificador"] = unique_id or device_name or str(pos.get("deviceId", ""))
+
+        return positions
 
     except requests.exceptions.RequestException as e:
         print(f"⚠️ Error de conexión con Traccar local: {e}")

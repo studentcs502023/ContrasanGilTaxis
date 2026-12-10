@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { History, Radio } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import axiosClient from '../api/axiosClient';
@@ -14,8 +14,12 @@ import MapaSanGil from '../components/MapaMapLibre';
 import { BotonLogout } from '../components/BotonLogout';
 import { ModalHistorialTaxista } from '../components/ModalHistorialTaxista';
 import { ModalCalificacion } from '../components/ModalCalificacion';
+import { ModalVipPasajero } from '../components/ModalVipPasajero';
 import { useGeolocation } from '../hooks/useGeolocation';
 import { useGpsTaxis } from '../hooks/useGpsTaxis';
+import { useViajeTrackingWS } from '../hooks/useViajeTrackingWS';
+import vipService from '../api/vipService';
+import { enviarPosicionDriver } from '../api/traccarService';
 
 export const VistaMapa = () => {
   const { isPassenger, isTaxi, user } = useAuth();
@@ -31,6 +35,8 @@ export const VistaMapa = () => {
 
   const [modalHistorialAbierto, setModalHistorialAbierto] = useState(false);
   const [modalCalificacionAbierto, setModalCalificacionAbierto] = useState(false);
+  const [modalVipAbierto, setModalVipAbierto] = useState(false);
+  const [estadoVip, setEstadoVip] = useState(null);
   const [viajeACalificarId, setViajeACalificarId] = useState(null);
 
   const [origen, setOrigen] = useState(null);
@@ -43,6 +49,18 @@ export const VistaMapa = () => {
   const [solicitudesCercanas, setSolicitudesCercanas] = useState([]);
   const [carreraTaxista, setCarreraTaxista] = useState(null);
 
+  const viajeActivoCliente =
+    esCliente &&
+    servicioCliente &&
+    ['ACEPTADO', 'EN_CAMINO', 'EN_CURSO'].includes(servicioCliente.estado)
+      ? servicioCliente
+      : null;
+  const viajeTrackingId = viajeActivoCliente?.id || carreraTaxista?.id || null;
+  const { rutaCoords, posicionActual: posicionViajeWS } = useViajeTrackingWS(
+    viajeTrackingId,
+    Boolean(viajeTrackingId)
+  );
+
   const extraerMensajeError = (error, mensajePorDefecto) => {
     const detail = error.response?.data?.detail;
     if (typeof detail === 'string') return detail;
@@ -50,6 +68,15 @@ export const VistaMapa = () => {
       return detail.map((e) => `${e.loc?.join('.') || 'campo'}: ${e.msg}`).join('\n');
     }
     return error.message || mensajePorDefecto;
+  };
+
+  const cargarEstadoVip = () => {
+    if (esCliente && user?.id) {
+      vipService
+        .obtenerEstadoVip()
+        .then((data) => setEstadoVip(data))
+        .catch(() => console.log('Sin estado VIP cargado'));
+    }
   };
 
   useEffect(() => {
@@ -61,6 +88,8 @@ export const VistaMapa = () => {
       obtenerDireccionesFavoritas(user.id)
         .then((favs) => setDireccionesFavoritas(favs))
         .catch(() => setDireccionesFavoritas([]));
+
+      cargarEstadoVip();
     }
   }, [esCliente, user?.id]);
 
@@ -75,13 +104,23 @@ export const VistaMapa = () => {
   // 🚖 3. UBICACIÓN TRACCAR DEL TAXISTA ACTUAL
   const miUbicacionTraccar = useMemo(() => {
     if (!esTaxista || !perfilTaxista || !taxisGps.length) return null;
-    
-    const miTaxi = taxisGps.find(
-      (t) => 
-        String(t.device_id).toLowerCase() === String(perfilTaxista.placa).toLowerCase() ||
-        String(t.identificador).toLowerCase() === String(perfilTaxista.placa).toLowerCase() ||
-        String(t.device_id) === String(perfilTaxista.id)
-    );
+
+    const placaTaxista = String(perfilTaxista.placa || '').trim().toLowerCase();
+    const idTaxista = String(perfilTaxista.id || perfilTaxista.usuario_id || '').trim().toLowerCase();
+
+    const miTaxi = taxisGps.find((t) => {
+      const candidatos = [
+        t.uniqueId,
+        t.deviceName,
+        t.identificador,
+        t.deviceId,
+        t.device_id,
+      ]
+        .filter((v) => v !== undefined && v !== null)
+        .map((v) => String(v).trim().toLowerCase());
+
+      return (placaTaxista && candidatos.includes(placaTaxista)) || (idTaxista && candidatos.includes(idTaxista));
+    });
 
     if (miTaxi) {
       const lat = miTaxi.latitude ?? miTaxi.latitud;
@@ -101,37 +140,40 @@ export const VistaMapa = () => {
   const posicionTaxiEnVivo = useMemo(() => {
     if (!servicioCliente || !taxisGps.length) return null;
 
-    const taxiEncontrado = taxisGps.find((t) => {
-      // 1. Capturamos el ID numérico que manda Traccar (deviceId: 1)
-      const idTraccar = String(t.deviceId || t.device_id || '').toLowerCase();
-      
-      // 2. Capturamos el ID de dispositivo Traccar guardado en la BD para este taxista
-      const traccarDeviceBD = String(servicioCliente.traccar_device_id || '').toLowerCase();
-      
-      // 3. Fallbacks de respaldo (por placa o por ID de usuario si aún no se ha poblado la columna)
-      const placaViaje = String(servicioCliente.taxista_placa || '').toLowerCase();
-      const idTaxistaViaje = String(servicioCliente.taxista_id || '').toLowerCase();
+    const traccarDeviceBD = String(servicioCliente.traccar_device_id || '').trim().toLowerCase();
+    const placaViaje = String(servicioCliente.taxista_placa || '').trim().toLowerCase();
+    const idTaxistaViaje = String(servicioCliente.taxista_id || '').trim().toLowerCase();
 
-      // Comparamos todas las opciones posibles de enlace
+    const taxiEncontrado = taxisGps.find((t) => {
+      const candidatos = [
+        t.uniqueId,
+        t.deviceName,
+        t.identificador,
+        t.deviceId,
+        t.device_id,
+      ]
+        .filter((v) => v !== undefined && v !== null)
+        .map((v) => String(v).trim().toLowerCase());
+
       return (
-        idTraccar === traccarDeviceBD || 
-        idTraccar === placaViaje || 
-        idTraccar === idTaxistaViaje ||
-        (idTaxistaViaje === '3' && idTraccar === '1') // Resguardo directo para tu prueba actual
+        (traccarDeviceBD && candidatos.includes(traccarDeviceBD)) ||
+        (placaViaje && candidatos.includes(placaViaje)) ||
+        (idTaxistaViaje && candidatos.includes(idTaxistaViaje)) ||
+        (idTaxistaViaje === '3' && candidatos.includes('1'))
       );
     });
 
     if (taxiEncontrado) {
       console.log("✅ TAXI EMPAREJADO EXITOSAMENTE CON TRACCAR:", taxiEncontrado);
-      
+
       const lat = taxiEncontrado.latitude ?? taxiEncontrado.latitud;
       const lng = taxiEncontrado.longitude ?? taxiEncontrado.longitud;
-      
+
       if (lat && lng) {
         return { lat: Number(lat), lng: Number(lng) };
       }
     }
-    
+
     return null;
   }, [servicioCliente, taxisGps]);
 
@@ -259,6 +301,45 @@ export const VistaMapa = () => {
     };
   }, [esTaxista, perfilTaxista?.placa, user?.id, centroRadar?.lat, centroRadar?.lng, Boolean(carreraTaxista)]);
 
+  const ultimoEnvioGpsRef = useRef({ lat: null, lng: null, ts: 0 });
+  const miUbicacionRef = useRef(miUbicacion);
+  miUbicacionRef.current = miUbicacion;
+
+  // Emisor adaptativo del navegador del taxista (5s en carrera, 20s libre; evita saturar el servidor)
+  useEffect(() => {
+    if (!esTaxista || !perfilTaxista) return;
+    const uniqueId = perfilTaxista.placa || String(user?.id || '');
+    if (!uniqueId) return;
+
+    const enCarrera = Boolean(carreraTaxista);
+    const intervaloMs = enCarrera ? 5000 : 20000;
+
+    const enviarSiAplica = () => {
+      const pos = miUbicacionRef.current;
+      if (!pos?.lat || !pos?.lng) return;
+
+      const ahora = Date.now();
+      const prev = ultimoEnvioGpsRef.current;
+      const seMovio =
+        prev.lat === null ||
+        Math.abs(pos.lat - prev.lat) > 0.0001 ||
+        Math.abs(pos.lng - prev.lng) > 0.0001;
+
+      if (!seMovio && ahora - prev.ts < 20000) return;
+
+      ultimoEnvioGpsRef.current = { lat: pos.lat, lng: pos.lng, ts: ahora };
+      enviarPosicionDriver({
+        uniqueId,
+        lat: pos.lat,
+        lng: pos.lng,
+      });
+    };
+
+    enviarSiAplica();
+    const timer = setInterval(enviarSiAplica, intervaloMs);
+    return () => clearInterval(timer);
+  }, [esTaxista, perfilTaxista?.placa, user?.id, Boolean(carreraTaxista)]);
+
   // 🔴 AQUÍ INTEGRAMOS LA LÓGICA DEL BOTÓN GLOBAL
   const handleSolicitarTaxi = async (datosDestino) => {
     setCargandoSolicitud(true);
@@ -280,8 +361,8 @@ export const VistaMapa = () => {
         destino_texto: informacionDestino?.texto || informacionDestino?.destinoTexto || 'Punto de destino en San Gil',
         precio_estimado: parseFloat(informacionDestino?.precio || 6900.0),
         metodo_pago: 'EFECTIVO',
-        // Inyectamos el radio de búsqueda gigante si es global, de lo contrario 500m
-        radio_busqueda: esGlobal ? 50000 : 500 
+        // Radio de búsqueda: 50000m global, 4000m VIP, 1500m estándar
+        radio_busqueda: esGlobal ? 50000 : (estadoVip?.es_vip ? 4000 : 1500) 
       };
 
       const respuesta = await viajeService.solicitarViaje(datosViaje);
@@ -290,6 +371,23 @@ export const VistaMapa = () => {
       setCargandoSolicitud(false);
       const msg = extraerMensajeError(error, 'Error al solicitar la carrera. Intente nuevamente.');
       console.warn("Solicitud rechazada:", msg);
+    }
+  };
+
+  const handleViajeExpress = async (rutaId) => {
+    setCargandoSolicitud(true);
+    try {
+      const coords = origen || miUbicacion;
+      const respuesta = await vipService.pedirViajeExpress(
+        rutaId,
+        coords,
+        perfilPasajero?.barrio_frecuente || 'Centro'
+      );
+      setViajeIdActual(respuesta.id);
+    } catch (error) {
+      setCargandoSolicitud(false);
+      const msg = extraerMensajeError(error, 'No se pudo solicitar el Viaje Express.');
+      alert(msg);
     }
   };
 
@@ -335,7 +433,7 @@ export const VistaMapa = () => {
 
   return (
     <div className="relative w-full h-screen overflow-hidden bg-slate-950">
-      <div className="absolute top-4 left-4 z-50 flex items-center gap-2 px-3 py-1.5 bg-slate-900/90 border border-slate-700/80 rounded-full shadow-lg backdrop-blur-md">
+      <div className="absolute bottom-4 left-4 z-40 flex items-center gap-2 px-3 py-1.5 bg-slate-900/90 border border-slate-700/80 rounded-full shadow-lg backdrop-blur-md">
         <Radio className="h-4 w-4 text-amber-400 animate-pulse" />
         <span className="text-xs font-semibold text-slate-200">
           GPS Activo ({taxisGps.length} {taxisGps.length === 1 ? 'taxi' : 'taxis'})
@@ -369,6 +467,9 @@ export const VistaMapa = () => {
           posicionTaxiEnVivo={posicionTaxiEnVivo}
           onCancelarSolicitud={handleCancelarSolicitud}
           onForzarSanGil={() => setMiUbicacion({ lat: 6.5550, lng: -73.1360 })}
+          estadoVip={estadoVip}
+          onAbrirVip={() => setModalVipAbierto(true)}
+          onViajeExpress={handleViajeExpress}
         />
       )}
 
@@ -392,6 +493,8 @@ export const VistaMapa = () => {
         mostrarRadar={esTaxista}
         radioMetros={500}
         solicitudesCercanas={esTaxista ? solicitudesCercanas : []}
+        taxisGps={taxisGps}
+        rutaRecorrido={rutaCoords}
         
         ubicacionPasajero={
           esCliente 
@@ -400,10 +503,8 @@ export const VistaMapa = () => {
         }
         
         datosTaxiAsignado={
-          esCliente && 
-          servicioCliente && 
-          ['ACEPTADO', 'EN_CAMINO', 'EN_CURSO'].includes(servicioCliente.estado) 
-            ? posicionTaxiEnVivo 
+          viajeActivoCliente
+            ? (posicionTaxiEnVivo || posicionViajeWS)
             : null
         }
 
@@ -415,6 +516,20 @@ export const VistaMapa = () => {
           }
         }}
       />
+
+      {esCliente && (
+        <ModalVipPasajero
+          isOpen={modalVipAbierto}
+          onClose={() => setModalVipAbierto(false)}
+          estadoVip={estadoVip}
+          onEstadoActualizado={cargarEstadoVip}
+          miUbicacion={miUbicacion}
+          onViajeExpressCreado={(viaje) => {
+            setCargandoSolicitud(true);
+            setViajeIdActual(viaje.id);
+          }}
+        />
+      )}
 
       {esTaxista && (
         <ModalHistorialTaxista
@@ -440,7 +555,7 @@ export const VistaMapa = () => {
 export default VistaMapa;
 
 
-// import React, { useState, useEffect, useMemo } from 'react';
+// import React, { useState, useEffect, useMemo, useRef } from 'react';
 // import { History, Radio } from 'lucide-react';
 // import { useAuth } from '../hooks/useAuth';
 // import axiosClient from '../api/axiosClient';
@@ -733,7 +848,7 @@ export default VistaMapa;
 
 //   return (
 //     <div className="relative w-full h-screen overflow-hidden bg-slate-950">
-//       <div className="absolute top-4 left-4 z-50 flex items-center gap-2 px-3 py-1.5 bg-slate-900/90 border border-slate-700/80 rounded-full shadow-lg backdrop-blur-md">
+//       <div className="absolute bottom-4 left-4 z-40 flex items-center gap-2 px-3 py-1.5 bg-slate-900/90 border border-slate-700/80 rounded-full shadow-lg backdrop-blur-md">
 //         <Radio className="h-4 w-4 text-amber-400 animate-pulse" />
 //         <span className="text-xs font-semibold text-slate-200">
 //           GPS Activo ({taxisGps.length} {taxisGps.length === 1 ? 'taxi' : 'taxis'})

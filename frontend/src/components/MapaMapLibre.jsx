@@ -54,8 +54,10 @@ export const MapaSanGil = ({
   
   // Props para el Pasajero
   ubicacionPasajero = null, // { lat, lng } desde useGeolocation
-  datosTaxiAsignado = null, // { lat, lng, placa } si hay un taxi asignado
-  
+  datosTaxiAsignado = null, // { lat, lng, course, placa } si hay un taxi asignado
+  taxisGps = [],
+  rutaRecorrido = [],
+
   onSelectUbicacion,
 }) => {
   const mapContainer = useRef(null);
@@ -64,9 +66,11 @@ export const MapaSanGil = ({
   const taxiMarkerRef = useRef(null);
   const pasajeroMarkerRef = useRef(null);
   const solicitudesMarkersRef = useRef({});
+  const taxisGpsMarkersRef = useRef({});
 
   const [mapListo, setMapListo] = useState(false);
   const [placaTaxista, setPlacaTaxista] = useState('');
+  const [siguiendoTaxi, setSiguiendoTaxi] = useState(true);
 
   const SAN_GIL_CENTRO = { lat: 6.555, lng: -73.136 };
   
@@ -142,6 +146,33 @@ export const MapaSanGil = ({
         const geojson = crearCirculoGeoJSON(currentLat, currentLng, radioMetros);
         if (geojson) map.current.getSource('radar-source').setData(geojson);
       }
+
+      map.current.addSource('viaje-ruta-source', {
+        type: 'geojson',
+        data: {
+          type: 'Feature',
+          geometry: { type: 'LineString', coordinates: [] },
+        },
+      });
+
+      map.current.addLayer({
+        id: 'viaje-ruta-layer',
+        type: 'line',
+        source: 'viaje-ruta-source',
+        layout: {
+          'line-join': 'round',
+          'line-cap': 'round',
+        },
+        paint: {
+          'line-color': '#f59e0b',
+          'line-width': 4,
+          'line-opacity': 0.9,
+        },
+      });
+    });
+
+    map.current.on('dragstart', () => {
+      setSiguiendoTaxi(false);
     });
 
     map.current.on('click', (e) => {
@@ -174,7 +205,11 @@ export const MapaSanGil = ({
       return;
     }
 
-    const coords = [ubicacionPasajero.lng, ubicacionPasajero.lat];
+    const lat = Number(ubicacionPasajero?.lat);
+    const lng = Number(ubicacionPasajero?.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+    const coords = [lng, lat];
 
     if (!pasajeroMarkerRef.current) {
       const el = document.createElement('div');
@@ -190,7 +225,11 @@ export const MapaSanGil = ({
     } else {
       pasajeroMarkerRef.current.setLngLat(coords);
     }
-  }, [ubicacionPasajero, mapListo, modo]);
+
+    if (modo === 'pasajero' && !datosTaxiAsignado) {
+      map.current.easeTo({ center: coords, duration: 700 });
+    }
+  }, [ubicacionPasajero, mapListo, modo, datosTaxiAsignado]);
   // Marcador para el Taxi y Radar (Movimiento en tiempo real)
   useEffect(() => {
     if (!map.current || !mapListo) return;
@@ -206,17 +245,17 @@ export const MapaSanGil = ({
       return;
     }
 
-    const taxiLat = modo === 'taxista' ? currentLat : datosTaxiAsignado.lat;
-    const taxiLng = modo === 'taxista' ? currentLng : datosTaxiAsignado.lng;
+    const taxiLat = Number(modo === 'taxista' ? currentLat : datosTaxiAsignado.lat);
+    const taxiLng = Number(modo === 'taxista' ? currentLng : datosTaxiAsignado.lng);
+    if (!Number.isFinite(taxiLat) || !Number.isFinite(taxiLng)) return;
     const coords = [taxiLng, taxiLat];
 
     if (!taxiMarkerRef.current) {
       const el = document.createElement('div');
-      // Lógica añadida: "transition-all duration-500" permite que el marcador se deslice en lugar de saltar bruscamente
-      el.className = 'relative flex items-center justify-center w-10 h-10 z-50 cursor-pointer select-none transition-all duration-500';
+      el.className = 'relative flex items-center justify-center w-10 h-10 z-50 cursor-pointer select-none';
       el.innerHTML = `
         <span class="absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75 animate-ping"></span>
-        <span class="relative flex items-center justify-center w-9 h-9 bg-slate-900 border-2 border-amber-400 rounded-full shadow-2xl text-lg">
+        <span data-taxi-icon="true" class="relative flex items-center justify-center w-9 h-9 bg-slate-900 border-2 border-amber-400 rounded-full shadow-2xl text-lg transition-transform duration-300">
           🚕
         </span>
       `;
@@ -225,6 +264,17 @@ export const MapaSanGil = ({
         .addTo(map.current);
     } else {
       taxiMarkerRef.current.setLngLat(coords);
+    }
+
+    const rumbo = Number(datosTaxiAsignado?.course || 0);
+    const iconEl = taxiMarkerRef.current.getElement()?.querySelector('[data-taxi-icon="true"]');
+    if (iconEl && Number.isFinite(rumbo)) {
+      iconEl.style.transform = `rotate(${rumbo}deg)`;
+    }
+
+    // Centrar el mapa suavemente solo si el usuario no movió el mapa manualmente
+    if (siguiendoTaxi && ((modo === 'taxista' && taxistaLat && taxistaLng) || (modo === 'pasajero' && datosTaxiAsignado))) {
+      map.current.easeTo({ center: coords, duration: 700 });
     }
 
     // Actualizar el radar si el usuario es conductor (taxista)
@@ -285,9 +335,84 @@ export const MapaSanGil = ({
     });
   }, [solicitudesCercanas, mapListo, modo]);
 
+  // Marcadores de todos los taxis activos de Traccar en modo 'pasajero' (cuando no hay taxi asignado)
+  useEffect(() => {
+    if (!map.current || !mapListo) return;
+
+    const mostrarFlota = modo === 'pasajero' && !datosTaxiAsignado && Array.isArray(taxisGps);
+    const idsActivos = new Set();
+
+    if (mostrarFlota) {
+      taxisGps.forEach((taxi) => {
+        const lat = Number(taxi.latitude ?? taxi.latitud);
+        const lng = Number(taxi.longitude ?? taxi.longitud);
+        const id = String(taxi.uniqueId || taxi.identificador || taxi.deviceId || taxi.id || '');
+        if (!id || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+        idsActivos.add(id);
+        if (taxisGpsMarkersRef.current[id]) {
+          taxisGpsMarkersRef.current[id].setLngLat([lng, lat]);
+        } else {
+          const el = document.createElement('div');
+          el.className = 'flex items-center justify-center w-8 h-8 z-30 select-none transition-all duration-500';
+          el.innerHTML = `
+            <span class="flex items-center justify-center w-8 h-8 bg-slate-900/90 border border-amber-400 rounded-full shadow-lg text-base" title="Taxi ${taxi.deviceName || id}">
+              🚕
+            </span>
+          `;
+          taxisGpsMarkersRef.current[id] = new maplibregl.Marker({ element: el })
+            .setLngLat([lng, lat])
+            .addTo(map.current);
+        }
+      });
+    }
+
+    Object.keys(taxisGpsMarkersRef.current).forEach((id) => {
+      if (!idsActivos.has(id)) {
+        taxisGpsMarkersRef.current[id].remove();
+        delete taxisGpsMarkersRef.current[id];
+      }
+    });
+  }, [taxisGps, datosTaxiAsignado, mapListo, modo]);
+
+  // Actualizar polilínea del recorrido en vivo
+  useEffect(() => {
+    if (!map.current || !mapListo) return;
+    const src = map.current.getSource('viaje-ruta-source');
+    if (!src) return;
+
+    const coordsLinea = Array.isArray(rutaRecorrido)
+      ? rutaRecorrido
+          .filter((p) => Number.isFinite(Number(p.lng)) && Number.isFinite(Number(p.lat)))
+          .map((p) => [Number(p.lng), Number(p.lat)])
+      : [];
+
+    src.setData({
+      type: 'Feature',
+      geometry: {
+        type: 'LineString',
+        coordinates: coordsLinea,
+      },
+    });
+  }, [rutaRecorrido, mapListo]);
+
   return (
     <div className="w-full h-full relative">
       <div ref={mapContainer} className="w-full h-full" />
+      {!siguiendoTaxi && ((modo === 'taxista' && taxistaLat && taxistaLng) || (modo === 'pasajero' && datosTaxiAsignado)) && (
+        <button
+          type="button"
+          onClick={() => {
+            setSiguiendoTaxi(true);
+            const targetLng = modo === 'taxista' ? currentLng : datosTaxiAsignado.lng;
+            const targetLat = modo === 'taxista' ? currentLat : datosTaxiAsignado.lat;
+            map.current?.easeTo({ center: [targetLng, targetLat], duration: 600 });
+          }}
+          className="absolute bottom-16 left-4 z-40 px-3 py-1.5 rounded-full bg-slate-900/95 hover:bg-amber-500 hover:text-slate-950 text-amber-300 border border-amber-500/50 text-xs font-bold shadow-lg backdrop-blur-md cursor-pointer transition-colors"
+        >
+          🎯 Centrar en el taxi
+        </button>
+      )}
     </div>
   );
 };

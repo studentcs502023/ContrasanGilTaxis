@@ -26,3 +26,22 @@ export const obtenerPosicionTaxi = async (uniqueId) => {
     return null;
   }
 };
+
+/**
+ * Envía la posición actual del navegador del taxista al endpoint de tracking/webhook en FastAPI.
+ */
+export const enviarPosicionDriver = async ({ uniqueId, lat, lng, speed = 0, course = 0, accuracy = 0 }) => {
+  try {
+    const response = await axiosClient.post('/tracking/posicion', {
+      uniqueId,
+      latitude: lat,
+      longitude: lng,
+      speed,
+      course,
+      accuracy,
+    });
+    return response.data;
+  } catch (error) {
+    return null;
+  }
+};

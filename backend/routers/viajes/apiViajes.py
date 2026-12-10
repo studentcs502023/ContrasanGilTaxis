@@ -8,6 +8,7 @@ from connections.database import get_db
 from routers.auth import serviceAuth
 from routers.auth.roleChecker import RoleChecker
 from routers.viajes import serviceViajes, models
+from routers.traccar import trackingWS
 
 # Definición de permisos de rol
 permitir_cliente = RoleChecker(["CLIENTE", "PASAJERO", "ADMIN"])
@@ -140,7 +141,7 @@ def patch_aceptar_viaje(
     status_code=status.HTTP_200_OK,
     summary="Actualizar estado del viaje",
 )
-def patch_cambiar_estado(
+async def patch_cambiar_estado(
     datos: models.ViajeEstadoUpdate,
     viaje_id: int = Path(..., description="ID del viaje", gt=0),
     current_user: dict = Depends(permitir_ambos),
@@ -149,7 +150,10 @@ def patch_cambiar_estado(
     """
     Permite cambiar el estado de la carrera (EN_CAMINO, EN_CURSO, FINALIZADO, CANCELADO).
     """
-    return serviceViajes.cambiarEstadoViaje(db=db, viaje_id=viaje_id, nuevo_estado=datos.estado)
+    viaje = serviceViajes.cambiarEstadoViaje(db=db, viaje_id=viaje_id, nuevo_estado=datos.estado)
+    if datos.estado in (models.EstadoViaje.FINALIZADO, models.EstadoViaje.CANCELADO):
+        await trackingWS.manager.broadcast_trip_finished(viaje_id, datos.estado.value)
+    return viaje
 
 
 @router.get(
