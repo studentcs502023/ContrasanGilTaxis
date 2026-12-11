@@ -37,12 +37,14 @@ def login(
 )
 def crear_usuario(
     datos: models.UsuarioCreate,
+    current_user: dict | None = Depends(serviceAuth.get_optional_current_user),
     db: Session = Depends(get_db),
 ):
     """
-    Endpoint para crear un nuevo usuario (Cliente o Taxista) con hash Bcrypt.
+    Endpoint para crear un nuevo usuario.
+    Registro público solo permite CLIENTE; TAXISTA y ADMIN requieren sesión ADMIN.
     """
-    return serviceAuth.registrar_nuevo_usuario(db, datos)
+    return serviceAuth.registrar_nuevo_usuario(db, datos, current_user=current_user)
 
 
 @router.get(

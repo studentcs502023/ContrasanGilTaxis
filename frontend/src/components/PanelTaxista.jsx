@@ -1,11 +1,10 @@
 
 import React, { useState, useEffect } from 'react';
-
 import { cambiarEstadoServicio } from '../api/taxistasService';
-
 import { obtenerPosicionesGps, obtenerPosicionTaxi } from '../api/traccarService';
-
-import { Car, User, MapPin, ShieldCheck, PhoneCall, CheckCircle, Navigation } from 'lucide-react';
+import { obtenerDireccionPorCoordenadas } from '../api/geocodingService';
+import { anunciarCarreraAceptada } from '../utils/vozTaxista';
+import { Car, User, MapPin, ShieldCheck, CheckCircle, Navigation, Radio, ChevronDown, ChevronUp, Volume2 } from 'lucide-react';
 
 
 
@@ -32,8 +31,18 @@ export const PanelTaxista = ({
  
 
   // Estados para almacenar las posiciones globales que llegan de Traccar
-
   const [posicionesGpsGlobales, setPosicionesGpsGlobales] = useState([]);
+  const [mostrarDispositivosGps, setMostrarDispositivosGps] = useState(false);
+  const [ubicacionLegible, setUbicacionLegible] = useState('');
+
+  useEffect(() => {
+    if (!miUbicacion?.lat || !miUbicacion?.lng) return;
+    let activo = true;
+    obtenerDireccionPorCoordenadas(miUbicacion.lat, miUbicacion.lng).then((dir) => {
+      if (activo && dir) setUbicacionLegible(dir);
+    });
+    return () => { activo = false; };
+  }, [miUbicacion?.lat, miUbicacion?.lng]);
 
 
 
@@ -207,88 +216,73 @@ export const PanelTaxista = ({
 
 
 
-      {/* 2. Visualización del Taxi en Vivo y Monitoreo de Traccar */}
-
-      <div className="flex flex-col items-center justify-center bg-slate-800/40 p-2.5 rounded-xl border border-slate-700/50 space-y-2">
-
-        <div className="text-center">
-
-          <p className="text-[11px] font-semibold text-amber-400 flex items-center justify-center gap-1">
-
-            <ShieldCheck className="h-3.5 w-3.5" /> GPS Activo - Traccar San Gil
-
-          </p>
-
-          {miUbicacion ? (
-
-            <p className="text-[10px] text-slate-400 font-mono mt-0.5">
-
-              Posición Traccar: {miUbicacion.lat.toFixed(4)}, {miUbicacion.lng.toFixed(4)}
-
+      {/* 2. Ubicación actual del Taxista y Desplegable de Dispositivos GPS */}
+      <div className="bg-slate-800/40 p-3 rounded-xl border border-slate-700/50 space-y-2.5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" /> Tu Ubicación Actual
             </p>
-
-          ) : (
-
-            <p className="text-[10px] text-amber-500/80 font-mono mt-0.5 animate-pulse">
-
-              Buscando señal GPS en Traccar...
-
-            </p>
-
-          )}
-
-        </div>
-
-
-
-        {/* Consola visual para imprimir las posiciones que llegan de obtenerPosicionesGps */}
-
-        <div className="w-full bg-slate-900/80 p-2 rounded-lg border border-slate-800 text-[10px] text-slate-300 space-y-1">
-
-          <div className="font-bold text-amber-300 flex justify-between items-center">
-
-            <span>📡 Dispositivos en Traccar:</span>
-
-            <span className={`px-1.5 py-0.5 rounded font-mono ${posicionesGpsGlobales.length > 0 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'}`}>
-
-              {posicionesGpsGlobales.length > 0 ? `Conectado (${posicionesGpsGlobales.length})` : '0 activos'}
-
-            </span>
-
+            {miUbicacion ? (
+              <>
+                <p className="text-xs font-semibold text-slate-100 truncate mt-0.5">
+                  {ubicacionLegible || 'San Gil, Santander'}
+                </p>
+                <p className="text-[10px] text-slate-400 font-mono">
+                  {miUbicacion.lat.toFixed(4)}, {miUbicacion.lng.toFixed(4)}
+                </p>
+              </>
+            ) : (
+              <p className="text-[11px] text-amber-500/80 font-mono mt-0.5 animate-pulse">
+                Buscando señal GPS...
+              </p>
+            )}
           </div>
 
-          {posicionesGpsGlobales.length > 0 ? (
-
-            <div className="max-h-24 overflow-y-auto space-y-1 font-mono pr-1">
-
-              {posicionesGpsGlobales.map((pos, idx) => (
-
-                <div key={idx} className="flex justify-between items-center border-b border-slate-800/60 pb-1">
-
-                  <span className="text-slate-300 font-semibold">
-                    {pos.uniqueId || pos.deviceName || `ID: ${pos.deviceId || pos.id}`}
-                  </span>
-
-                  <span className="text-emerald-400 font-semibold">
-
-                    {pos.latitude?.toFixed(4)}, {pos.longitude?.toFixed(4)}
-
-                  </span>
-
-                </div>
-
-              ))}
-
-            </div>
-
-          ) : (
-
-            <p className="text-slate-500 italic text-center py-1">Sin posiciones recibidas de Traccar.</p>
-
+          {perfilTaxista?.modelo_vehiculo && (
+            <span className="text-[10px] bg-slate-900/90 text-slate-300 border border-slate-700 px-2 py-1 rounded-lg shrink-0">
+              {perfilTaxista.modelo_vehiculo}
+            </span>
           )}
-
         </div>
 
+        <button
+          type="button"
+          onClick={() => setMostrarDispositivosGps((prev) => !prev)}
+          className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg bg-slate-900/80 hover:bg-slate-900 border border-slate-700/70 text-[11px] font-semibold text-slate-200 transition-colors cursor-pointer"
+        >
+          <span className="flex items-center gap-1.5 text-amber-300">
+            <Radio className="h-3.5 w-3.5" />
+            Ver dispositivos conectados a GPS San Gil
+          </span>
+          {mostrarDispositivosGps ? (
+            <ChevronUp className="h-3.5 w-3.5 text-slate-400" />
+          ) : (
+            <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+          )}
+        </button>
+
+        {mostrarDispositivosGps && (
+          <div className="w-full bg-slate-900/90 p-2.5 rounded-lg border border-slate-800 text-[10px] text-slate-300 space-y-1.5">
+            {posicionesGpsGlobales.length > 0 ? (
+              <div className="max-h-28 overflow-y-auto space-y-1.5 font-mono pr-1">
+                {posicionesGpsGlobales.map((pos, idx) => (
+                  <div key={idx} className="flex justify-between items-center border-b border-slate-800/60 pb-1 last:border-0 last:pb-0">
+                    <span className="text-slate-200 font-semibold flex items-center gap-1.5">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                      {pos.uniqueId || pos.deviceName || `ID: ${pos.deviceId || pos.id}`}
+                    </span>
+                    <span className="text-emerald-400 font-semibold">
+                      {pos.latitude?.toFixed(4)}, {pos.longitude?.toFixed(4)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-slate-500 italic text-center py-1">Sin posiciones recibidas de GPS San Gil.</p>
+            )}
+          </div>
+        )}
       </div>
 
 
@@ -305,17 +299,28 @@ export const PanelTaxista = ({
 
               <User className="h-4 w-4" /> Cliente Asignado
               {servicioActivo.es_prioridad_vip && (
-                <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-1.5 py-0.5 rounded-full">
-                  ⚡ VIP ({servicioActivo.tiempo_espera_min || 7} min espera)
+                <span
+                  title="Los tiempos de espera solo aplican para zonas con poco tráfico"
+                  className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-1.5 py-0.5 rounded-full"
+                >
+                  ⚡ VIP ({servicioActivo.tiempo_espera_min || 7} min espera · poco tráfico)
                 </span>
               )}
 
             </span>
 
-            <span className="text-xs font-mono font-bold text-amber-400">
-
-              ${servicioActivo.precio_estimado || '6,900'} COP
-
+            <span className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => anunciarCarreraAceptada(servicioActivo)}
+                title="Escuchar dirección e indicaciones de la carrera"
+                className="p-1.5 rounded-lg bg-slate-900/90 hover:bg-amber-500 hover:text-slate-950 text-amber-300 border border-slate-700 transition-colors cursor-pointer"
+              >
+                <Volume2 className="h-3.5 w-3.5" />
+              </button>
+              <span className="text-xs font-mono font-bold text-amber-400">
+                ${servicioActivo.precio_estimado || '6,900'} COP
+              </span>
             </span>
 
           </div>
@@ -439,7 +444,7 @@ export const PanelTaxista = ({
 
                       <div className="text-[10px] text-slate-400">
 
-                        A {Math.round(solicitud.distancia_metros || 150)}m • <span className="text-emerald-400 font-semibold">${solicitud.precio_estimado || '6,900'} COP</span> • Espera: {solicitud.tiempo_espera_min || 3} min
+                        A {Math.round(solicitud.distancia_metros || 150)}m • <span className="text-emerald-400 font-semibold">${solicitud.precio_estimado || '6,900'} COP</span> • Espera: {solicitud.tiempo_espera_min || 3} min (solo poco tráfico)
 
                       </div>
 

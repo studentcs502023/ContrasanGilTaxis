@@ -19,6 +19,7 @@ ACCESS_TOKEN_EXPIRE_MINUTES = 1440
 
 # Esquema de seguridad Bearer
 security_scheme = HTTPBearer()
+security_scheme_optional = HTTPBearer(auto_error=False)
 
 
 def verificar_contrasena(plain_password: str, hashed_password: str) -> bool:
@@ -45,7 +46,13 @@ def autenticar_usuario(db: Session, credenciales):
     """)
     usuario = db.execute(sql, {"telefono": credenciales.telefono.strip()}).mappings().first()
 
-    if not usuario or not verificar_contrasena(credenciales.contrasena, usuario["contrasena_hash"]):
+    if not usuario:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Usuario no registrado. Regístrate para continuar.",
+        )
+
+    if not verificar_contrasena(credenciales.contrasena, usuario["contrasena_hash"]):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Teléfono o contraseña incorrectos",
@@ -111,7 +118,36 @@ def get_current_user(
     return dict(usuario)
 
 
-def registrar_nuevo_usuario(db: Session, datos: UsuarioCreate):
+def get_optional_current_user(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme_optional),
+    db: Session = Depends(get_db),
+) -> Optional[dict]:
+    """Retorna el usuario autenticado si viene un Bearer token válido, o None si es petición pública."""
+    if not credentials:
+        return None
+    try:
+        return get_current_user(credentials=credentials, db=db)
+    except HTTPException:
+        return None
+
+
+def registrar_nuevo_usuario(db: Session, datos: UsuarioCreate, current_user: Optional[dict] = None):
+    rol_str = datos.rol.value if hasattr(datos.rol, 'value') else str(datos.rol).upper()
+    if rol_str in ("TAXISTA", "ADMIN"):
+        if not current_user or str(current_user.get("rol", "")).upper() != "ADMIN":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Solo un administrador (ADMIN) tiene permiso para registrar taxistas o administradores.",
+            )
+    if rol_str == "ADMIN":
+        total_admins = db.execute(
+            text("SELECT COUNT(*) FROM usuarios WHERE rol = 'ADMIN' AND estado_cuenta = 'ACTIVO'")
+        ).scalar() or 0
+        if total_admins >= 3:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Límite alcanzado: solo se permiten máximo 3 administradores activos.",
+            )
     email_normalizado = datos.email.lower().strip() if datos.email else None
 
     existente = db.execute(
@@ -160,7 +196,12 @@ def registrar_nuevo_usuario(db: Session, datos: UsuarioCreate):
 
         usuario_id = res_usuario.lastrowid
 
-        if datos.rol == RolEnum.TAXISTA and datos.datos_taxista:
+        if rol_str == "CLIENTE":
+            db.execute(
+                text("INSERT INTO pasajeros (usuario_id, es_vip) VALUES (:usuario_id, FALSE)"),
+                {"usuario_id": usuario_id},
+            )
+        elif datos.rol == RolEnum.TAXISTA and datos.datos_taxista:
             insert_taxista_sql = text("""
                 INSERT INTO taxistas (
                     usuario_id, placa, modelo_vehiculo, numero_licencia, estado_servicio, ultima_ubicacion

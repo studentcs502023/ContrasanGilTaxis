@@ -107,24 +107,97 @@ def ensure_vip_schema(db: Session) -> None:
         if not existe:
             db.execute(text(f"ALTER TABLE solicitudes_viaje ADD COLUMN {col_name} {col_def}"))
 
+    columnas_pasajeros = {
+        "vip_cancelacion_programada": "BOOLEAN NOT NULL DEFAULT FALSE",
+        "vip_cancelado_en": "DATETIME NULL",
+    }
+
+    for col_name, col_def in columnas_pasajeros.items():
+        existe = db.execute(text("""
+            SELECT COUNT(*) AS total
+            FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = 'pasajeros'
+              AND COLUMN_NAME = :col
+        """), {"col": col_name}).scalar()
+
+        if not existe:
+            db.execute(text(f"ALTER TABLE pasajeros ADD COLUMN {col_name} {col_def}"))
+
     db.commit()
     _SCHEMA_INITIALIZED = True
 
 
 def es_pasajero_vip_activo(db: Session, pasajero_id: int) -> Dict[str, Any]:
-    """Retorna {es_vip, vip_hasta} verificando vigencia de la membresía."""
+    """Retorna estado VIP y reglas de cancelación usando la tabla pasajeros como fuente de verdad."""
     ensure_vip_schema(db)
     row = db.execute(
-        text("SELECT es_vip, vip_hasta FROM pasajeros WHERE usuario_id = :id"),
+        text("""
+            SELECT es_vip, vip_hasta, vip_cancelacion_programada, vip_cancelado_en
+            FROM pasajeros
+            WHERE usuario_id = :id
+        """),
         {"id": pasajero_id},
     ).mappings().first()
 
     if not row:
-        return {"es_vip": False, "vip_hasta": None}
+        return {
+            "es_vip": False,
+            "vip_hasta": None,
+            "vip_cancelacion_programada": False,
+            "vip_cancelado_en": None,
+            "dias_restantes": None,
+            "puede_cancelar_ahora": False,
+            "fecha_habilitada_cancelacion": None,
+        }
 
+    ahora = datetime.now()
     vip_hasta = row["vip_hasta"]
-    activo = bool(row["es_vip"]) and (vip_hasta is None or vip_hasta >= datetime.now())
-    return {"es_vip": activo, "vip_hasta": vip_hasta}
+    es_vip_bd = bool(row["es_vip"])
+
+    # Si la fecha pagada ya venció, sincronizamos la BD como fuente de verdad
+    if es_vip_bd and vip_hasta is not None and vip_hasta < ahora:
+        db.execute(
+            text("""
+                UPDATE pasajeros
+                SET es_vip = FALSE, vip_cancelacion_programada = FALSE
+                WHERE usuario_id = :id
+            """),
+            {"id": pasajero_id},
+        )
+        db.commit()
+        return {
+            "es_vip": False,
+            "vip_hasta": vip_hasta,
+            "vip_cancelacion_programada": False,
+            "vip_cancelado_en": row["vip_cancelado_en"],
+            "dias_restantes": 0,
+            "puede_cancelar_ahora": False,
+            "fecha_habilitada_cancelacion": None,
+        }
+
+    activo = es_vip_bd and (vip_hasta is None or vip_hasta >= ahora)
+    cancelacion_prog = bool(row["vip_cancelacion_programada"]) if activo else False
+
+    dias_restantes = None
+    fecha_habilitada = None
+    puede_cancelar = False
+
+    if activo and vip_hasta is not None:
+        segundos_restantes = max(0.0, (vip_hasta - ahora).total_seconds())
+        dias_restantes = int((segundos_restantes + 86399) // 86400)
+        fecha_habilitada = vip_hasta - timedelta(days=8)
+        puede_cancelar = (not cancelacion_prog) and (segundos_restantes <= 8 * 86400)
+
+    return {
+        "es_vip": activo,
+        "vip_hasta": vip_hasta,
+        "vip_cancelacion_programada": cancelacion_prog,
+        "vip_cancelado_en": row["vip_cancelado_en"],
+        "dias_restantes": dias_restantes,
+        "puede_cancelar_ahora": puede_cancelar,
+        "fecha_habilitada_cancelacion": fecha_habilitada,
+    }
 
 
 def obtener_preferencias_pasajero(db: Session, pasajero_id: int) -> models.PreferenciasVipSchema:
@@ -193,7 +266,7 @@ def listar_rutas_vip(db: Session, pasajero_id: int) -> List[models.RutaVipRespon
             SELECT id, pasajero_id, nombre, tipo_express, origen_texto, origen_lat, origen_lng, paradas_json, creado_en
             FROM vip_rutas_paradas
             WHERE pasajero_id = :id
-            ORDER BY FIELD(tipo_express, 'CASA', 'TRABAJO', 'RUTA'), id DESC
+            ORDER BY FIELD(tipo_express, 'CASA', 'TRABAJO', 'ESTUDIO', 'FAVORITO', 'RUTA'), id DESC
         """),
         {"id": pasajero_id},
     ).mappings().all()
@@ -226,8 +299,8 @@ def crear_ruta_vip(
     ensure_vip_schema(db)
     paradas_json = json.dumps([p.model_dump() for p in datos.paradas], ensure_ascii=False)
 
-    # Si es acceso directo CASA o TRABAJO, reemplaza el anterior del mismo tipo para mantener 1 clic limpio
-    if datos.tipo_express in ("CASA", "TRABAJO"):
+    # Los 4 atajos Express 1-Clic reemplazan su propio slot para mantener máximo 4 direcciones
+    if datos.tipo_express in ("CASA", "TRABAJO", "ESTUDIO", "FAVORITO"):
         db.execute(
             text("DELETE FROM vip_rutas_paradas WHERE pasajero_id = :id AND tipo_express = :tipo"),
             {"id": pasajero_id, "tipo": datos.tipo_express},
@@ -274,12 +347,60 @@ def obtener_estado_vip_completo(db: Session, pasajero_id: int) -> models.EstadoV
     return models.EstadoVipCompletoResponse(
         es_vip=es_vip,
         vip_hasta=estado["vip_hasta"],
+        vip_cancelacion_programada=estado["vip_cancelacion_programada"],
+        vip_cancelado_en=estado["vip_cancelado_en"],
+        dias_restantes=estado["dias_restantes"],
+        puede_cancelar_ahora=estado["puede_cancelar_ahora"],
+        fecha_habilitada_cancelacion=estado["fecha_habilitada_cancelacion"],
         radio_busqueda_m=4000 if es_vip else 1500,
         tiempo_espera_min=7 if es_vip else 3,
         fast_track_activo=es_vip,
         preferencias=obtener_preferencias_pasajero(db, pasajero_id),
         rutas_guardadas=listar_rutas_vip(db, pasajero_id),
     )
+
+
+def programar_cancelacion_vip(db: Session, pasajero_id: int) -> models.EstadoVipCompletoResponse:
+    """
+    Programa el fin de la membresía VIP para que no se renueve al cierre del mes pagado.
+    Regla: el mes pagado debe transcurrir y solo se permite cancelar 8 días antes del cierre (vip_hasta).
+    """
+    estado = es_pasajero_vip_activo(db, pasajero_id)
+    if not estado["es_vip"]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No tienes una suscripción VIP activa para cancelar.",
+        )
+
+    if estado["vip_cancelacion_programada"]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Tu cancelación VIP ya está programada para el cierre del período pagado.",
+        )
+
+    if not estado["puede_cancelar_ahora"]:
+        fecha_hab = estado["fecha_habilitada_cancelacion"]
+        fecha_txt = fecha_hab.strftime("%d/%m/%Y") if fecha_hab else "los últimos 8 días"
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"Tu mes ya está pagado y debe transcurrir. "
+                f"Solo puedes cancelar dentro de los últimos 8 días antes del cierre "
+                f"(disponible desde el {fecha_txt}; te quedan {estado['dias_restantes']} días)."
+            ),
+        )
+
+    db.execute(
+        text("""
+            UPDATE pasajeros
+            SET vip_cancelacion_programada = TRUE,
+                vip_cancelado_en = NOW()
+            WHERE usuario_id = :id
+        """),
+        {"id": pasajero_id},
+    )
+    db.commit()
+    return obtener_estado_vip_completo(db, pasajero_id)
 
 
 def registrarSuscripcionVip(
@@ -337,7 +458,10 @@ def registrarSuscripcionVip(
 
     sql_update_pasajero = text("""
         UPDATE pasajeros
-        SET es_vip = TRUE, vip_hasta = :fin
+        SET es_vip = TRUE,
+            vip_hasta = :fin,
+            vip_cancelacion_programada = FALSE,
+            vip_cancelado_en = NULL
         WHERE usuario_id = :pasajero_id
     """)
     db.execute(sql_update_pasajero, {"fin": fecha_fin, "pasajero_id": datos.pasajero_id})

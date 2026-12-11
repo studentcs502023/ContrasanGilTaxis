@@ -1,17 +1,19 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { PoliticasModal } from '../components/PoliticasModal';
 import BotonNavegarLogin from '../buttoms/BotonNavegarLogin'; 
 import { User, Phone, Mail, Lock, Car, CreditCard, ShieldCheck, Loader2 } from 'lucide-react';
 
 export const RegistroForm = ({ onRegistroExitoso }) => {
-  const { registro, login } = useAuth();
+  const { registro, login, user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const esAdmin = String(user?.rol || '').toUpperCase() === 'ADMIN';
 
   const [formData, setFormData] = useState({
     nombre: '',
-    telefono: '',
+    telefono: location.state?.telefono || '',
     email: '',
     contrasena: '',
     rol: 'CLIENTE',
@@ -24,8 +26,15 @@ export const RegistroForm = ({ onRegistroExitoso }) => {
   const [modalAbierto, setModalAbierto] = useState(false);
   const [cargando, setCargando] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [exitoMsg, setExitoMsg] = useState('');
 
-  const esTaxista = formData.rol === 'TAXISTA';
+  useEffect(() => {
+    if (!esAdmin && formData.rol !== 'CLIENTE') {
+      setFormData((prev) => ({ ...prev, rol: 'CLIENTE' }));
+    }
+  }, [esAdmin, formData.rol]);
+
+  const esTaxista = esAdmin && formData.rol === 'TAXISTA';
 
   const handlePreSubmit = (e) => {
     e.preventDefault();
@@ -72,12 +81,27 @@ export const RegistroForm = ({ onRegistroExitoso }) => {
       const esExitoso = res?.success || Boolean(usuarioCreado?.id || usuarioCreado?.telefono);
 
       if (esExitoso) {
-        // 2. AUTO-LOGIN: Iniciar sesión inmediatamente para obtener el token JWT y activar isAuthenticated
-        if (login) {
-          await login(formData.telefono.trim(), formData.contrasena);
+        if (esAdmin) {
+          setExitoMsg(`Usuario ${usuarioCreado?.nombre || formData.nombre} (${formData.rol}) registrado correctamente.`);
+          setFormData({
+            nombre: '',
+            telefono: '',
+            email: '',
+            contrasena: '',
+            rol: 'CLIENTE',
+            placa: '',
+            modelo_vehiculo: '',
+            numero_licencia: '',
+          });
+          if (onRegistroExitoso) onRegistroExitoso(usuarioCreado);
+          return;
         }
 
-        // Executar callback opcional si fue provisto
+        // 2. AUTO-LOGIN para usuario nuevo CLIENTE
+        if (login) {
+          await login({ telefono: formData.telefono.trim(), contrasena: formData.contrasena });
+        }
+
         if (onRegistroExitoso) {
           onRegistroExitoso(usuarioCreado);
         }
@@ -99,6 +123,18 @@ export const RegistroForm = ({ onRegistroExitoso }) => {
     <div className="max-w-md mx-auto bg-slate-900 text-white p-6 rounded-2xl shadow-2xl border border-slate-800">
       <h2 className="text-xl font-bold mb-1 text-amber-400 text-center">Crear Cuenta</h2>
       <p className="text-xs text-slate-400 text-center mb-5">Ingresa tus datos para registrarte en Taxis San Gil</p>
+
+      {location.state?.esNuevo && (
+        <div className="mb-4 p-3 bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs rounded-lg">
+          Aún no tienes cuenta registrada con ese número. Completa tu registro para continuar.
+        </div>
+      )}
+
+      {exitoMsg && (
+        <div className="mb-4 p-3 bg-emerald-500/20 border border-emerald-500/40 text-emerald-200 text-xs rounded-lg">
+          {exitoMsg}
+        </div>
+      )}
 
       {errorMsg && (
         <div className="mb-4 p-3 bg-red-500/20 border border-red-500 text-red-200 text-xs rounded-lg">
@@ -171,7 +207,7 @@ export const RegistroForm = ({ onRegistroExitoso }) => {
           </div>
         </div>
 
-        {/* Selección de Rol */}
+        {/* Selección de Rol (CLIENTE público; TAXISTA y ADMIN solo visibles para ADMIN) */}
         <div>
           <label className="text-xs text-slate-300 block mb-1 font-medium">Tipo de Usuario *</label>
           <select
@@ -180,8 +216,14 @@ export const RegistroForm = ({ onRegistroExitoso }) => {
             className="w-full bg-slate-800 border border-slate-700 p-2 rounded-lg text-sm text-amber-400 font-bold focus:outline-none focus:ring-2 focus:ring-amber-400"
           >
             <option value="CLIENTE">Pasajero / Cliente</option>
-            <option value="TAXISTA">Conductor / Taxista</option>
+            {esAdmin && <option value="TAXISTA">Conductor / Taxista</option>}
+            {esAdmin && <option value="ADMIN">Administrador</option>}
           </select>
+          {!esAdmin && (
+            <p className="text-[11px] text-slate-400 mt-1">
+              El registro de conductores (taxistas) solo puede realizarlo un Administrador.
+            </p>
+          )}
         </div>
 
         {/* CAMPOS DESPLEGABLES EXCLUSIVOS PARA TAXISTA */}

@@ -100,7 +100,7 @@ class ParadaRuta(BaseModel):
 
 class RutaVipCreate(BaseModel):
     nombre: str = Field(..., min_length=2, max_length=80)
-    tipo_express: str = Field("RUTA", pattern="^(CASA|TRABAJO|RUTA)$")
+    tipo_express: str = Field("RUTA", pattern="^(CASA|TRABAJO|ESTUDIO|FAVORITO|RUTA)$")
     origen_texto: Optional[str] = Field(None, max_length=150)
     origen_lat: Optional[float] = Field(None, ge=-90, le=90)
     origen_lng: Optional[float] = Field(None, ge=-180, le=180)
@@ -129,6 +129,11 @@ class ViajeExpressRequest(BaseModel):
 class EstadoVipCompletoResponse(BaseModel):
     es_vip: bool = False
     vip_hasta: Optional[datetime] = None
+    vip_cancelacion_programada: bool = False
+    vip_cancelado_en: Optional[datetime] = None
+    dias_restantes: Optional[int] = None
+    puede_cancelar_ahora: bool = False
+    fecha_habilitada_cancelacion: Optional[datetime] = None
     radio_busqueda_m: int = 1500
     tiempo_espera_min: int = 3
     fast_track_activo: bool = False

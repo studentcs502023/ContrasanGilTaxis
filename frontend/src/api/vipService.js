@@ -26,6 +26,11 @@ export const vipService = {
     return response.data;
   },
 
+  cancelarVip: async () => {
+    const response = await axiosClient.post('/suscripciones-vip/cancelar');
+    return response.data;
+  },
+
   guardarPreferencias: async (preferencias) => {
     const response = await axiosClient.put('/suscripciones-vip/preferencias', preferencias);
     return response.data;

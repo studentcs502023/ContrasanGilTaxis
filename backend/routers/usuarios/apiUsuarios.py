@@ -1,11 +1,11 @@
-from typing import List
-from fastapi import APIRouter, Depends, Path
+from typing import List, Optional
+from fastapi import APIRouter, Depends, File, HTTPException, Path, UploadFile
 from starlette import status
 from sqlalchemy.orm import Session
 
 # Dependencias globales de base de datos y autenticación
 from connections.database import get_db
-from routers.auth.serviceAuth import get_current_user
+from routers.auth.serviceAuth import get_current_user, get_optional_current_user
 from routers.auth.roleChecker import RoleChecker  # Importación del RoleChecker
 
 # Servicio y modelos específicos de la entidad
@@ -25,17 +25,53 @@ router = APIRouter(
 @router.post(
     "/crear",
     status_code=status.HTTP_201_CREATED,
-    summary="Registrar un nuevo usuario (Público)",
+    summary="Registrar un nuevo usuario (Público para CLIENTE; solo ADMIN para TAXISTA/ADMIN)",
 )
 async def post_usuario(
     usuario: models.UsuarioCreate,
+    current_user: Optional[dict] = Depends(get_optional_current_user),
     db: Session = Depends(get_db),
 ):
     """
-    Endpoint público de registro. Crea un nuevo registro en la tabla usuarios 
-    e inicializa automáticamente su perfil de Pasajero o Taxista.
+    Endpoint de registro. Solo un ADMIN autenticado puede crear TAXISTA o ADMIN.
     """
+    rol_req = usuario.rol.strip().upper()
+    if rol_req in ("TAXISTA", "CONDUCTOR", "ADMIN"):
+        if not current_user or str(current_user.get("rol", "")).upper() != "ADMIN":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Solo un administrador (ADMIN) tiene permiso para registrar taxistas o administradores.",
+            )
     return serviceUsuarios.postUsuario(db, usuario)
+
+
+@router.get(
+    "/admin/resumen",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(get_current_user), Depends(permitir_admin)],
+    summary="Resumen completo para Panel de Administrador (Solo Admin)",
+)
+async def get_admin_resumen(db: Session = Depends(get_db)):
+    return serviceUsuarios.getAdminResumen(db)
+
+
+@router.post(
+    "/admin/importar-taxistas-csv",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(get_current_user), Depends(permitir_admin)],
+    summary="Importar masivamente taxistas desde archivo CSV (Solo Admin)",
+)
+async def post_importar_taxistas_csv(
+    archivo: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    if not archivo.filename or not archivo.filename.lower().endswith(".csv"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Debes subir un archivo con extensión .csv",
+        )
+    contenido = await archivo.read()
+    return serviceUsuarios.importarTaxistasDesdeCsv(db, contenido)
 
 
 @router.get(

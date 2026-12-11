@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { History, Radio } from 'lucide-react';
+import { History, Radio, ShieldCheck } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import axiosClient from '../api/axiosClient';
 
@@ -20,12 +21,15 @@ import { useGpsTaxis } from '../hooks/useGpsTaxis';
 import { useViajeTrackingWS } from '../hooks/useViajeTrackingWS';
 import vipService from '../api/vipService';
 import { enviarPosicionDriver } from '../api/traccarService';
+import { anunciarCarreraAceptada } from '../utils/vozTaxista';
 
 export const VistaMapa = () => {
+  const navigate = useNavigate();
   const { isPassenger, isTaxi, user } = useAuth();
   const { ubicacion: miUbicacion, setUbicacion: setMiUbicacion } = useGeolocation();
   const { taxisGps } = useGpsTaxis(5000);
 
+  const esAdmin = String(user?.rol || '').toUpperCase() === 'ADMIN';
   const esTaxista = Boolean(isTaxi || user?.rol === 'TAXISTA' || user?.rol === 'CONDUCTOR');
   const esCliente = Boolean(isPassenger || user?.rol === 'CLIENTE' || user?.rol === 'PASAJERO');
 
@@ -353,14 +357,18 @@ export const VistaMapa = () => {
       // Capturamos si el usuario oprimió el botón global 🌐
       const esGlobal = informacionDestino?.alcance_global === true;
 
+      const direccionLegible = informacionDestino?.direccionOrigenTexto;
+      const coordsTexto = `${latOrigen.toFixed(4)}, ${lngOrigen.toFixed(4)}`;
+
       const datosViaje = {
         barrio_origen: informacionDestino?.barrio || perfilPasajero?.barrio_frecuente || 'Centro',
-        direccion_origen: `${latOrigen.toFixed(4)}, ${lngOrigen.toFixed(4)}`,
+        direccion_origen: direccionLegible ? `${direccionLegible} (${coordsTexto})`.slice(0, 150) : coordsTexto,
         latitud_origen: parseFloat(latOrigen),
         longitud_origen: parseFloat(lngOrigen),
         destino_texto: informacionDestino?.texto || informacionDestino?.destinoTexto || 'Punto de destino en San Gil',
         precio_estimado: parseFloat(informacionDestino?.precio || 6900.0),
         metodo_pago: 'EFECTIVO',
+        paradas: informacionDestino?.paradas || null,
         // Radio de búsqueda: 50000m global, 4000m VIP, 1500m estándar
         radio_busqueda: esGlobal ? 50000 : (estadoVip?.es_vip ? 4000 : 1500) 
       };
@@ -409,6 +417,7 @@ export const VistaMapa = () => {
       const respuesta = await viajeService.aceptarViaje(viajeId);
       setCarreraTaxista(respuesta);
       setSolicitudesCercanas([]);
+      anunciarCarreraAceptada(respuesta);
     } catch (error) {
       const msg = extraerMensajeError(error, 'La carrera ya fue tomada por otro conductor.');
       console.warn("No se pudo aceptar la carrera:", msg);
@@ -441,6 +450,17 @@ export const VistaMapa = () => {
       </div>
 
       <div className="absolute bottom-4 right-4 z-50 flex items-center gap-2">
+        {esAdmin && (
+          <button
+            type="button"
+            onClick={() => navigate('/registro')}
+            className="flex items-center gap-1.5 px-3 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl transition-all shadow-xl cursor-pointer"
+            title="Registrar nuevo taxista o usuario"
+          >
+            <ShieldCheck className="h-4 w-4" />
+            <span>Registrar Taxista</span>
+          </button>
+        )}
         {esTaxista && (
           <button
             type="button"

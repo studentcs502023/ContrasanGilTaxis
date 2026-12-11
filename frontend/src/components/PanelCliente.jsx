@@ -1,6 +1,6 @@
-import React, { useState, useRef } from 'react';
-import { buscarDireccionSanGil } from '../api/geocodingService';
-import { MapPin, Navigation, Search, Loader2, X, Car, User, PhoneCall, RefreshCw, Star, Bookmark, ShieldCheck, Crown, Zap, Home, Briefcase, Clock } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import { buscarDireccionSanGil, obtenerDireccionPorCoordenadas } from '../api/geocodingService';
+import { MapPin, Navigation, Search, Loader2, X, Car, User, PhoneCall, RefreshCw, Star, Bookmark, ShieldCheck, Crown, Zap, Home, Briefcase, Clock, GraduationCap, Route } from 'lucide-react';
 
 export const PanelCliente = ({
   perfilPasajero,
@@ -21,8 +21,31 @@ export const PanelCliente = ({
   const [sugerencias, setSugerencias] = useState([]);
   const [cargando, setCargando] = useState(false);
   const [destinoConfirmado, setDestinoConfirmado] = useState(null);
+  const [direccionOrigenLegible, setDireccionOrigenLegible] = useState('');
+  const [modoVipPedido, setModoVipPedido] = useState('atajos'); // 'atajos' | 'paradas' (mutuamente excluyentes)
+  const [rutaParadasId, setRutaParadasId] = useState(null);
+
+  const rutasExpress = (estadoVip?.rutas_guardadas || []).filter((r) =>
+    ['CASA', 'TRABAJO', 'ESTUDIO', 'FAVORITO'].includes(r.tipo_express)
+  );
+  const rutasMultiples = (estadoVip?.rutas_guardadas || []).filter((r) => r.tipo_express === 'RUTA');
+  const rutaParadasActiva =
+    modoVipPedido === 'paradas'
+      ? rutasMultiples.find((r) => String(r.id) === String(rutaParadasId)) || null
+      : null;
 
   const debounceTimer = useRef(null);
+
+  useEffect(() => {
+    if (!miUbicacion?.lat || !miUbicacion?.lng) return;
+    let activo = true;
+    obtenerDireccionPorCoordenadas(miUbicacion.lat, miUbicacion.lng).then((dir) => {
+      if (activo && dir) {
+        setDireccionOrigenLegible(dir);
+      }
+    });
+    return () => { activo = false; };
+  }, [miUbicacion?.lat, miUbicacion?.lng]);
 
   const handleInputChange = (e) => {
     const valor = e.target.value;
@@ -88,13 +111,17 @@ export const PanelCliente = ({
 
   // 🔴 NUEVO: Modificamos la función para que acepte si es global o no
   const handleConfirmarPedido = (esGlobal = false) => {
-    const textoDestinoFinal = busqueda.trim() !== '' ? busqueda.trim() : 'A convenir';
+    const textoDestinoFinal = rutaParadasActiva
+      ? `[${rutaParadasActiva.nombre}] ${rutaParadasActiva.paradas.map((p) => p.nombre).join(' → ')}`
+      : (busqueda.trim() !== '' ? busqueda.trim() : 'A convenir');
     const coordsDestino = destinoConfirmado ? { lat: destinoConfirmado.lat, lng: destinoConfirmado.lng } : null;
 
     if (onSolicitarTaxi) {
       onSolicitarTaxi({
         texto: textoDestinoFinal, // Para la compatibilidad con VistaMapa
         destinoTexto: textoDestinoFinal,
+        direccionOrigenTexto: direccionOrigenLegible || null,
+        paradas: rutaParadasActiva ? rutaParadasActiva.paradas : null,
         lat: coordsDestino?.lat,
         lng: coordsDestino?.lng,
         barrio: destinoConfirmado?.barrio || perfilPasajero?.barrio_frecuente || 'Centro',
@@ -195,7 +222,7 @@ export const PanelCliente = ({
           </h4>
           <p className="text-xs text-slate-400 mt-1">
             {estadoVip?.es_vip
-              ? 'Prioridad VIP activa • Radio ampliado a 4 km • 7 min de espera'
+              ? 'Prioridad VIP activa • Radio ampliado a 4 km • 7 min de espera (solo zonas con poco tráfico)'
               : 'Notificando a los conductores disponibles en San Gil (1.5 km)'}
           </p>
         </div>
@@ -246,31 +273,120 @@ export const PanelCliente = ({
         )}
       </div>
 
-      {/* Accesos rápidos Express 1-Clic si el usuario es VIP y tiene Casa/Trabajo */}
-      {estadoVip?.es_vip && (estadoVip.rutas_guardadas || []).some((r) => r.tipo_express === 'CASA' || r.tipo_express === 'TRABAJO') && (
-        <div className="mb-3 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1.5">
+      {/* Selector VIP exclusivo: Atajos 1-Clic O Viaje con Paradas Múltiples */}
+      {estadoVip?.es_vip && (rutasExpress.length > 0 || rutasMultiples.length > 0) && (
+        <div className="mb-3 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-2">
           <div className="flex items-center justify-between text-[10px] font-bold text-amber-300 uppercase">
-            <span className="flex items-center gap-1"><Zap className="h-3 w-3" /> Viaje Express 1-Clic</span>
-            <span className="flex items-center gap-1 text-emerald-300"><Clock className="h-3 w-3" /> 7 min espera</span>
+            <span className="flex items-center gap-1"><Zap className="h-3 w-3" /> Modo VIP</span>
+            <span
+              className="flex items-center gap-1 text-emerald-300"
+              title="Los tiempos de espera solo aplican para zonas con poco tráfico"
+            >
+              <Clock className="h-3 w-3" /> 7 min espera*
+            </span>
           </div>
-          <div className="flex gap-2">
-            {estadoVip.rutas_guardadas
-              .filter((r) => r.tipo_express === 'CASA' || r.tipo_express === 'TRABAJO')
-              .map((ruta) => (
-                <button
-                  key={ruta.id}
-                  type="button"
-                  disabled={cargandoSolicitud}
-                  onClick={() => onViajeExpress && onViajeExpress(ruta.id)}
-                  title={`Enviar solicitud global (50.000m) hacia ${ruta.paradas?.[0]?.nombre || ruta.nombre}`}
-                  className="flex-1 py-1.5 px-2.5 rounded-lg bg-slate-900/90 hover:bg-amber-500 hover:text-slate-950 border border-amber-500/40 text-xs font-bold text-amber-200 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  {ruta.tipo_express === 'CASA' ? <Home className="h-3.5 w-3.5" /> : <Briefcase className="h-3.5 w-3.5" />}
-                  <span>{ruta.tipo_express === 'CASA' ? 'Casa' : 'Trabajo'}</span>
-                  <span className="text-[10px] opacity-80">🌐</span>
-                </button>
-              ))}
+          <p className="text-[10px] text-slate-400">
+            *Los tiempos de espera solo aplican para zonas con poco tráfico.
+          </p>
+
+          <div className="grid grid-cols-2 gap-1 bg-slate-900/80 p-1 rounded-lg border border-slate-700/60">
+            <button
+              type="button"
+              onClick={() => {
+                setModoVipPedido('atajos');
+                setRutaParadasId(null);
+              }}
+              className={`py-1 rounded-md text-[11px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                modoVipPedido === 'atajos' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Zap className="h-3 w-3" /> Atajos 1-Clic
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setModoVipPedido('paradas');
+                if (!rutaParadasId && rutasMultiples.length > 0) {
+                  setRutaParadasId(rutasMultiples[0].id);
+                }
+              }}
+              className={`py-1 rounded-md text-[11px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                modoVipPedido === 'paradas' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Route className="h-3 w-3" /> Con Paradas
+            </button>
           </div>
+
+          {modoVipPedido === 'atajos' ? (
+            rutasExpress.length > 0 ? (
+              <div className="grid grid-cols-2 gap-1.5">
+                {rutasExpress.slice(0, 4).map((ruta) => {
+                  const icono =
+                    ruta.tipo_express === 'CASA' ? <Home className="h-3.5 w-3.5" /> :
+                    ruta.tipo_express === 'TRABAJO' ? <Briefcase className="h-3.5 w-3.5" /> :
+                    ruta.tipo_express === 'ESTUDIO' ? <GraduationCap className="h-3.5 w-3.5" /> :
+                    <Star className="h-3.5 w-3.5" />;
+                  const etiqueta =
+                    ruta.tipo_express === 'CASA' ? 'Casa' :
+                    ruta.tipo_express === 'TRABAJO' ? 'Trabajo' :
+                    ruta.tipo_express === 'ESTUDIO' ? 'Estudio' : 'Favorito';
+                  return (
+                    <button
+                      key={ruta.id}
+                      type="button"
+                      disabled={cargandoSolicitud}
+                      onClick={() => onViajeExpress && onViajeExpress(ruta.id)}
+                      title={`Enviar solicitud global (50.000m) hacia ${ruta.paradas?.[0]?.nombre || ruta.nombre}`}
+                      className="py-1.5 px-2.5 rounded-lg bg-slate-900/90 hover:bg-amber-500 hover:text-slate-950 border border-amber-500/40 text-xs font-bold text-amber-200 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      {icono}
+                      <span>{etiqueta}</span>
+                      <span className="text-[10px] opacity-80">🌐</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-[11px] text-slate-400 text-center py-1">
+                Configura tus 4 atajos en el botón VIP.
+              </p>
+            )
+          ) : rutasMultiples.length > 0 ? (
+            <div className="space-y-1.5 max-h-28 overflow-y-auto pr-1">
+              {rutasMultiples.map((ruta) => {
+                const seleccionada = String(ruta.id) === String(rutaParadasId);
+                return (
+                  <label
+                    key={ruta.id}
+                    className={`flex items-start gap-2 p-2 rounded-lg border cursor-pointer transition-colors ${
+                      seleccionada
+                        ? 'bg-amber-500/20 border-amber-400 text-amber-100'
+                        : 'bg-slate-900/70 border-slate-700 text-slate-300'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="ruta_paradas_vip"
+                      checked={seleccionada}
+                      onChange={() => setRutaParadasId(ruta.id)}
+                      className="accent-amber-500 mt-0.5"
+                    />
+                    <div className="min-w-0">
+                      <span className="block text-xs font-bold truncate">{ruta.nombre}</span>
+                      <span className="block text-[10px] text-slate-400 truncate">
+                        {ruta.paradas.map((p) => p.nombre).join(' → ')}
+                      </span>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-[11px] text-slate-400 text-center py-1">
+              Aún no tienes rutas con paradas; créalas en el botón VIP → Paradas.
+            </p>
+          )}
         </div>
       )}
 
@@ -296,13 +412,20 @@ export const PanelCliente = ({
         )}
 
         <div className="flex items-center justify-between bg-slate-800/80 p-2.5 rounded-xl border border-slate-700/50">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0 pr-2">
             <div className="h-3 w-3 rounded-full bg-blue-500 animate-pulse shrink-0" />
-            <div className="text-xs">
+            <div className="min-w-0">
               <span className="block text-slate-400 text-[10px] font-semibold uppercase">Tu Origen</span>
-              <span className="font-medium text-slate-200">
-                {miUbicacion ? `${miUbicacion.lat.toFixed(4)}, ${miUbicacion.lng.toFixed(4)}` : 'Obteniendo GPS...'}
+              <span className="block text-xs font-semibold text-slate-100 truncate">
+                {miUbicacion
+                  ? (direccionOrigenLegible || 'Ubicación actual')
+                  : 'Obteniendo GPS...'}
               </span>
+              {miUbicacion && (
+                <span className="block text-[10px] font-mono text-slate-400">
+                  {miUbicacion.lat.toFixed(4)}, {miUbicacion.lng.toFixed(4)}
+                </span>
+              )}
             </div>
           </div>
           {onForzarSanGil && (

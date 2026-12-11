@@ -1,3 +1,5 @@
+import csv
+import io
 import bcrypt
 from sqlalchemy.orm import Session
 from sqlalchemy import text
@@ -87,6 +89,15 @@ def postUsuario(db: Session, usuario: UsuarioCreate):
     e inicializa su perfil dependiente (pasajero o taxista).
     """
     rol_normalizado = usuario.rol.strip().upper()
+    if rol_normalizado == "ADMIN":
+        total_admins = db.execute(
+            text("SELECT COUNT(*) FROM usuarios WHERE rol = 'ADMIN' AND estado_cuenta = 'ACTIVO'")
+        ).scalar() or 0
+        if total_admins >= 3:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Límite alcanzado: solo se permiten máximo 3 administradores activos.",
+            )
 
     # Encriptar la contraseña utilizando bcrypt nativo
     contrasena_encriptada = hash_password(usuario.contrasena)
@@ -241,3 +252,189 @@ def deleteUsuarioLogico(db: Session, usuario_id: int):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error al desactivar el usuario: {str(e)}",
         )
+
+
+def getAdminResumen(db: Session) -> dict:
+    """
+    Retorna resumen completo para el Panel Administrador:
+    administradores (máx. 3), clientes registrados, taxistas y opiniones de clientes.
+    """
+    admins = db.execute(text("""
+        SELECT id, nombre, telefono, email, creado_en
+        FROM usuarios
+        WHERE rol = 'ADMIN' AND estado_cuenta = 'ACTIVO'
+        ORDER BY id ASC
+    """)).mappings().all()
+
+    clientes = db.execute(text("""
+        SELECT u.id, u.nombre, u.telefono, u.email, u.creado_en,
+               COALESCE(p.es_vip, FALSE) AS es_vip,
+               p.vip_hasta,
+               p.barrio_frecuente
+        FROM usuarios u
+        LEFT JOIN pasajeros p ON u.id = p.usuario_id
+        WHERE u.rol IN ('CLIENTE', 'PASAJERO') AND u.estado_cuenta = 'ACTIVO'
+        ORDER BY u.id DESC
+    """)).mappings().all()
+
+    taxistas = db.execute(text("""
+        SELECT u.id, u.nombre, u.telefono, u.email, u.creado_en,
+               t.placa, t.modelo_vehiculo, t.numero_licencia,
+               t.estado_servicio, t.traccar_device_id
+        FROM usuarios u
+        INNER JOIN taxistas t ON u.id = t.usuario_id
+        WHERE u.rol IN ('TAXISTA', 'CONDUCTOR') AND u.estado_cuenta = 'ACTIVO'
+        ORDER BY u.id DESC
+    """)).mappings().all()
+
+    opiniones = db.execute(text("""
+        SELECT c.id, c.viaje_id, c.puntuacion, c.comentario, c.creado_en,
+               up.nombre AS pasajero_nombre,
+               ut.nombre AS taxista_nombre,
+               t.placa AS taxista_placa
+        FROM calificaciones c
+        INNER JOIN solicitudes_viaje v ON c.viaje_id = v.id
+        LEFT JOIN usuarios up ON v.pasajero_id = up.id
+        LEFT JOIN usuarios ut ON v.taxista_id = ut.id
+        LEFT JOIN taxistas t ON v.taxista_id = t.usuario_id
+        ORDER BY c.creado_en DESC
+        LIMIT 100
+    """)).mappings().all()
+
+    return {
+        "max_admins": 3,
+        "admins": [dict(r) for r in admins],
+        "clientes": [dict(r) for r in clientes],
+        "taxistas": [dict(r) for r in taxistas],
+        "opiniones": [dict(r) for r in opiniones],
+    }
+
+
+def importarTaxistasDesdeCsv(db: Session, contenido_bytes: bytes) -> dict:
+    """
+    Importa masivamente taxistas desde un archivo CSV (UTF-8 / BOM de Excel).
+    Columnas obligatorias: nombre, telefono, contrasena (o password), placa.
+    Opcionales: email, modelo_vehiculo, numero_licencia.
+    """
+    try:
+        texto = contenido_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        texto = contenido_bytes.decode("latin-1")
+
+    texto_limpio = texto.strip()
+    if not texto_limpio:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El archivo CSV está vacío.",
+        )
+
+    primera_linea = texto_limpio.splitlines()[0]
+    delimitador = ";" if primera_linea.count(";") > primera_linea.count(",") else ","
+
+    reader = csv.DictReader(io.StringIO(texto_limpio), delimiter=delimitador)
+    if not reader.fieldnames:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No se encontraron encabezados válidos en el CSV.",
+        )
+
+    registrados = 0
+    errores = []
+    total_filas = 0
+
+    for num_fila, raw_row in enumerate(reader, start=2):
+        total_filas += 1
+        row = {
+            (k.strip().lower() if k else ""): (v.strip() if v is not None else "")
+            for k, v in raw_row.items()
+        }
+
+        nombre = row.get("nombre", "")
+        telefono = row.get("telefono", "")
+        contrasena = row.get("contrasena") or row.get("password") or ""
+        placa = row.get("placa", "").upper()
+        email = row.get("email", "").lower() or None
+        modelo = row.get("modelo_vehiculo", "") or None
+        licencia = row.get("numero_licencia", "") or None
+
+        if not nombre or not telefono or not contrasena or not placa:
+            errores.append({
+                "fila": num_fila,
+                "telefono": telefono,
+                "placa": placa,
+                "motivo": "Faltan campos obligatorios (nombre, telefono, contrasena, placa).",
+            })
+            continue
+
+        if len(contrasena) < 6:
+            errores.append({
+                "fila": num_fila,
+                "telefono": telefono,
+                "placa": placa,
+                "motivo": "La contraseña debe tener al menos 6 caracteres.",
+            })
+            continue
+
+        try:
+            contrasena_hash = hash_password(contrasena)
+            res_u = db.execute(
+                text("""
+                    INSERT INTO usuarios (
+                        nombre, telefono, email, contrasena_hash, rol, estado_cuenta,
+                        acepto_politicas, fecha_aceptacion_politicas
+                    )
+                    VALUES (
+                        :nombre, :telefono, :email, :hash, 'TAXISTA', 'ACTIVO', TRUE, NOW()
+                    )
+                """),
+                {
+                    "nombre": nombre,
+                    "telefono": telefono,
+                    "email": email,
+                    "hash": contrasena_hash,
+                },
+            )
+            nuevo_id = res_u.lastrowid
+
+            db.execute(
+                text("""
+                    INSERT INTO taxistas (
+                        usuario_id, placa, modelo_vehiculo, numero_licencia, estado_servicio, ultima_ubicacion
+                    )
+                    VALUES (
+                        :uid, :placa, :modelo, :licencia, 'INACTIVO',
+                        ST_GeomFromText('POINT(-73.1321 6.5512)', 4326)
+                    )
+                """),
+                {
+                    "uid": nuevo_id,
+                    "placa": placa,
+                    "modelo": modelo,
+                    "licencia": licencia,
+                },
+            )
+            db.commit()
+            registrados += 1
+        except IntegrityError:
+            db.rollback()
+            errores.append({
+                "fila": num_fila,
+                "telefono": telefono,
+                "placa": placa,
+                "motivo": "Teléfono, correo o placa ya registrados.",
+            })
+        except SQLAlchemyError as e:
+            db.rollback()
+            errores.append({
+                "fila": num_fila,
+                "telefono": telefono,
+                "placa": placa,
+                "motivo": f"Error BD: {str(e)}",
+            })
+
+    return {
+        "total_filas": total_filas,
+        "registrados": registrados,
+        "fallidos": len(errores),
+        "errores": errores[:20],
+    }

@@ -14,8 +14,17 @@ import {
   Sparkles,
   CheckCircle2,
   Loader2,
+  GraduationCap,
+  Star,
 } from 'lucide-react';
 import vipService from '../api/vipService';
+
+const ATAJOS_EXPRESS = [
+  { tipo: 'CASA', titulo: 'Ir a Casa', icon: Home },
+  { tipo: 'TRABAJO', titulo: 'Ir al Trabajo', icon: Briefcase },
+  { tipo: 'ESTUDIO', titulo: 'Estudio / U', icon: GraduationCap },
+  { tipo: 'FAVORITO', titulo: 'Lugar Favorito', icon: Star },
+];
 
 const PREFERENCIAS_OPCIONES = [
   { key: 'mascota_pequena', label: 'Va con mascota pequeña', icon: '🐾' },
@@ -73,8 +82,7 @@ export const ModalVipPasajero = ({
 
   const esVip = Boolean(estadoVip?.es_vip);
   const rutas = estadoVip?.rutas_guardadas || [];
-  const rutaCasa = rutas.find((r) => r.tipo_express === 'CASA');
-  const rutaTrabajo = rutas.find((r) => r.tipo_express === 'TRABAJO');
+  const rutasExpress = rutas.filter((r) => ['CASA', 'TRABAJO', 'ESTUDIO', 'FAVORITO'].includes(r.tipo_express));
   const rutasMultiples = rutas.filter((r) => r.tipo_express === 'RUTA');
 
   const mostrarFeedback = (texto, tipo = 'ok') => {
@@ -138,6 +146,19 @@ export const ModalVipPasajero = ({
     }
   };
 
+  const handleCancelarVip = async () => {
+    setCargando(true);
+    try {
+      await vipService.cancelarVip();
+      await onEstadoActualizado();
+      mostrarFeedback('Cancelación programada. Seguirás siendo VIP hasta finalizar el mes pagado.');
+    } catch (err) {
+      mostrarFeedback(err.response?.data?.detail || 'No se pudo programar la cancelación.', 'error');
+    } finally {
+      setCargando(false);
+    }
+  };
+
   const handleGuardarPreferencias = async () => {
     setCargando(true);
     try {
@@ -155,9 +176,10 @@ export const ModalVipPasajero = ({
     e.preventDefault();
     if (!direccionExpress.trim() || !tipoExpressConfig) return;
     setCargando(true);
+    const metaAtajo = ATAJOS_EXPRESS.find((a) => a.tipo === tipoExpressConfig);
     try {
       await vipService.crearRuta({
-        nombre: tipoExpressConfig === 'CASA' ? 'Ir a Casa' : 'Ir al Trabajo',
+        nombre: metaAtajo?.titulo || tipoExpressConfig,
         tipo_express: tipoExpressConfig,
         origen_texto: miUbicacion ? `${miUbicacion.lat.toFixed(4)}, ${miUbicacion.lng.toFixed(4)}` : 'San Gil',
         origen_lat: miUbicacion?.lat ?? 6.555,
@@ -302,7 +324,7 @@ export const ModalVipPasajero = ({
                 <p className="font-bold text-amber-400 flex items-center gap-1.5">
                   <Clock className="h-3.5 w-3.5" /> 7 Minutos de Espera
                 </p>
-                <p className="text-slate-400 text-[11px]">Tiempo extendido garantizado (vs 3 min) + etiquetas al conductor.</p>
+                <p className="text-slate-400 text-[11px]">Tiempo extendido (vs 3 min). *Los tiempos de espera solo aplican para zonas con poco tráfico.</p>
               </div>
             </div>
 
@@ -361,82 +383,60 @@ export const ModalVipPasajero = ({
 
             {tab === 'express' && (
               <div className="space-y-3">
-                <p className="text-[11px] text-slate-400">
-                  Pide tu taxi al instante sin abrir el mapa ni escribir direcciones (Fast-Track VIP + 4 km).
-                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] text-slate-400">
+                    Pide tu taxi al instante sin abrir el mapa ni escribir direcciones.
+                  </p>
+                  <span className="text-[10px] font-bold text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full shrink-0">
+                    Solo tienes 4 direcciones disponibles ({rutasExpress.length}/4)
+                  </span>
+                </div>
 
                 <div className="grid grid-cols-2 gap-2.5">
-                  <div className="p-3 rounded-xl bg-slate-800/80 border border-slate-700 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-100 flex items-center gap-1.5">
-                        <Home className="h-4 w-4 text-amber-400" /> Ir a Casa
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTipoExpressConfig('CASA');
-                          setDireccionExpress(rutaCasa?.paradas?.[0]?.nombre || '');
-                        }}
-                        className="text-[10px] text-amber-400 hover:underline"
-                      >
-                        {rutaCasa ? 'Editar' : 'Configurar'}
-                      </button>
-                    </div>
-                    {rutaCasa ? (
-                      <>
-                        <p className="text-[11px] text-slate-400 truncate">{rutaCasa.paradas?.[0]?.nombre}</p>
-                        <button
-                          type="button"
-                          disabled={cargando}
-                          onClick={() => handlePedirExpress(rutaCasa.id)}
-                          className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1 cursor-pointer"
-                        >
-                          <Zap className="h-3.5 w-3.5" /> Pedir Ya
-                        </button>
-                      </>
-                    ) : (
-                      <p className="text-[11px] text-slate-500 italic">Aún sin dirección guardada</p>
-                    )}
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-slate-800/80 border border-slate-700 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-100 flex items-center gap-1.5">
-                        <Briefcase className="h-4 w-4 text-amber-400" /> Ir al Trabajo
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTipoExpressConfig('TRABAJO');
-                          setDireccionExpress(rutaTrabajo?.paradas?.[0]?.nombre || '');
-                        }}
-                        className="text-[10px] text-amber-400 hover:underline"
-                      >
-                        {rutaTrabajo ? 'Editar' : 'Configurar'}
-                      </button>
-                    </div>
-                    {rutaTrabajo ? (
-                      <>
-                        <p className="text-[11px] text-slate-400 truncate">{rutaTrabajo.paradas?.[0]?.nombre}</p>
-                        <button
-                          type="button"
-                          disabled={cargando}
-                          onClick={() => handlePedirExpress(rutaTrabajo.id)}
-                          className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1 cursor-pointer"
-                        >
-                          <Zap className="h-3.5 w-3.5" /> Pedir Ya
-                        </button>
-                      </>
-                    ) : (
-                      <p className="text-[11px] text-slate-500 italic">Aún sin dirección guardada</p>
-                    )}
-                  </div>
+                  {ATAJOS_EXPRESS.map((atajo) => {
+                    const Icono = atajo.icon;
+                    const rutaGuardada = rutasExpress.find((r) => r.tipo_express === atajo.tipo);
+                    return (
+                      <div key={atajo.tipo} className="p-3 rounded-xl bg-slate-800/80 border border-slate-700 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-slate-100 flex items-center gap-1.5">
+                            <Icono className="h-4 w-4 text-amber-400" /> {atajo.titulo}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTipoExpressConfig(atajo.tipo);
+                              setDireccionExpress(rutaGuardada?.paradas?.[0]?.nombre || '');
+                            }}
+                            className="text-[10px] text-amber-400 hover:underline cursor-pointer"
+                          >
+                            {rutaGuardada ? 'Editar' : 'Configurar'}
+                          </button>
+                        </div>
+                        {rutaGuardada ? (
+                          <>
+                            <p className="text-[11px] text-slate-400 truncate">{rutaGuardada.paradas?.[0]?.nombre}</p>
+                            <button
+                              type="button"
+                              disabled={cargando}
+                              onClick={() => handlePedirExpress(rutaGuardada.id)}
+                              className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1 cursor-pointer"
+                            >
+                              <Zap className="h-3.5 w-3.5" /> Pedir Ya
+                            </button>
+                          </>
+                        ) : (
+                          <p className="text-[11px] text-slate-500 italic">Aún sin dirección guardada</p>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
 
                 {tipoExpressConfig && (
                   <form onSubmit={handleGuardarExpress} className="p-3 rounded-xl bg-slate-800 border border-amber-500/40 space-y-2">
                     <p className="text-xs font-bold text-amber-400">
-                      Guardar dirección para {tipoExpressConfig === 'CASA' ? 'Ir a Casa' : 'Ir al Trabajo'}
+                      Guardar dirección para {ATAJOS_EXPRESS.find((a) => a.tipo === tipoExpressConfig)?.titulo}
                     </p>
                     <input
                       type="text"
@@ -565,7 +565,7 @@ export const ModalVipPasajero = ({
                 <div className="grid grid-cols-3 gap-2 text-center text-[10px]">
                   <div className="p-2 rounded-xl bg-slate-800/80 border border-slate-700">
                     <Clock className="h-3.5 w-3.5 text-amber-400 mx-auto mb-1" />
-                    <span className="block font-bold text-white">7 min espera</span>
+                    <span className="block font-bold text-white">7 min espera*</span>
                     <span className="text-slate-400">vs 3 min gratis</span>
                   </div>
                   <div className="p-2 rounded-xl bg-slate-800/80 border border-slate-700">
@@ -579,6 +579,9 @@ export const ModalVipPasajero = ({
                     <span className="text-slate-400">1ro en cola</span>
                   </div>
                 </div>
+                <p className="text-[10px] text-slate-400 text-center">
+                  *Los tiempos de espera solo aplican para zonas con poco tráfico.
+                </p>
 
                 <div className="space-y-2">
                   {PREFERENCIAS_OPCIONES.map((op) => {
@@ -615,6 +618,52 @@ export const ModalVipPasajero = ({
                 >
                   <CheckCircle2 className="h-4 w-4" /> Guardar Preferencias
                 </button>
+
+                {/* Gestión de suscripción y botón Dejar de ser VIP (fuente de verdad BD) */}
+                <div className="pt-2 border-t border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <span>
+                      Cierre del mes pagado:{' '}
+                      <strong className="text-slate-200">
+                        {estadoVip?.vip_hasta
+                          ? new Date(estadoVip.vip_hasta).toLocaleDateString('es-CO')
+                          : 'N/A'}
+                      </strong>
+                    </span>
+                    {typeof estadoVip?.dias_restantes === 'number' && (
+                      <span className="text-amber-300 font-semibold">
+                        {estadoVip.dias_restantes} días restantes
+                      </span>
+                    )}
+                  </div>
+
+                  {estadoVip?.vip_cancelacion_programada ? (
+                    <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200">
+                      Cancelación programada: seguirás disfrutando tus beneficios VIP hasta el cierre del período pagado y no se renovará.
+                    </div>
+                  ) : (
+                    <div className="space-y-1">
+                      <button
+                        type="button"
+                        disabled={cargando || !estadoVip?.puede_cancelar_ahora}
+                        onClick={handleCancelarVip}
+                        className={`w-full py-2 rounded-xl text-xs font-bold border transition-colors ${
+                          estadoVip?.puede_cancelar_ahora
+                            ? 'bg-red-500/15 hover:bg-red-500/25 text-red-300 border-red-500/40 cursor-pointer'
+                            : 'bg-slate-800/60 text-slate-500 border-slate-700 cursor-not-allowed'
+                        }`}
+                      >
+                        Dejar de ser VIP
+                      </button>
+                      {!estadoVip?.puede_cancelar_ahora && estadoVip?.fecha_habilitada_cancelacion && (
+                        <p className="text-[10px] text-slate-400 text-center">
+                          El mes ya está pagado; podrás cancelar 8 días antes del cierre (desde el{' '}
+                          {new Date(estadoVip.fecha_habilitada_cancelacion).toLocaleDateString('es-CO')}).
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>

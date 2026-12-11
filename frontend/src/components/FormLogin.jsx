@@ -51,6 +51,13 @@ export const FormLogin = () => {
       // 3. Redirección explícita a la vista del mapa tras un inicio de sesión exitoso
       navigate('/mapa', { replace: true });
     } catch (err) {
+      if (err.response?.status === 404) {
+        navigate('/registro', {
+          replace: true,
+          state: { telefono: formData.telefono.trim(), esNuevo: true },
+        });
+        return;
+      }
       setErrorMensaje(extraerError(err));
     } finally {
       setCargando(false);
@@ -125,6 +132,19 @@ export const FormLogin = () => {
           )}
         </button>
       </form>
+
+      <div className="mt-4 pt-4 border-t border-slate-800 text-center">
+        <p className="text-xs text-slate-400">
+          ¿Eres usuario nuevo?{' '}
+          <button
+            type="button"
+            onClick={() => navigate('/registro', { state: { telefono: formData.telefono.trim() } })}
+            className="text-amber-400 hover:text-amber-300 font-bold underline cursor-pointer"
+          >
+            Regístrate aquí
+          </button>
+        </p>
+      </div>
     </div>
   );
 };

@@ -89,6 +89,20 @@ async def post_activar_vip_pasajero(
     )
 
 
+@router.post(
+    "/cancelar",
+    response_model=models.EstadoVipCompletoResponse,
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(permitir_pasajero)],
+    summary="Programar baja de membresía VIP (solo dentro de los últimos 8 días del período pagado)",
+)
+async def post_cancelar_vip(
+    current_user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return serviceSuscripcionesVip.programar_cancelacion_vip(db, current_user["id"])
+
+
 @router.put(
     "/preferencias",
     response_model=models.PreferenciasVipSchema,
