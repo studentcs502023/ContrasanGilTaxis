@@ -25,7 +25,7 @@ def _obtener_cabeceras_y_auth():
     return headers, auth
 
 
-def _traccar_get(path: str, timeout: float = 3.0) -> Optional[requests.Response]:
+def _traccar_get(path: str, timeout: float = 8.0) -> Optional[requests.Response]:
     """
     Ejecuta GET contra Traccar; si TRACCAR_TOKEN falla con 401, reintenta con HTTPBasicAuth.
     """
@@ -50,7 +50,7 @@ def obtener_posiciones_traccar_local() -> List[Dict[str, Any]]:
     y las enriquece con uniqueId, deviceName y deviceStatus desde /api/devices.
     """
     try:
-        resp_pos = _traccar_get("/api/positions", timeout=3.0)
+        resp_pos = _traccar_get("/api/positions", timeout=8.0)
 
         if resp_pos is None or resp_pos.status_code != 200:
             status_code = resp_pos.status_code if resp_pos is not None else "sin respuesta"
@@ -99,7 +99,7 @@ def obtener_coordenadas_taxista(placa: str = "") -> Optional[Dict[str, Any]]:
 
     try:
         # 1. Obtener dispositivos con autenticación garantizada
-        resp_devices = requests.get(f"{TRACCAR_URL}/api/devices", headers=headers, auth=auth, timeout=3.0)
+        resp_devices = requests.get(f"{TRACCAR_URL}/api/devices", headers=headers, auth=auth, timeout=8.0)
         if resp_devices.status_code != 200:
             print(f"⚠️ Error 401/Auth en /api/devices: {resp_devices.status_code}")
             return None
@@ -118,7 +118,7 @@ def obtener_coordenadas_taxista(placa: str = "") -> Optional[Dict[str, Any]]:
             return None
 
         # 2. Consultar posiciones con la misma autenticación
-        resp_pos = requests.get(f"{TRACCAR_URL}/api/positions", headers=headers, auth=auth, timeout=3.0)
+        resp_pos = requests.get(f"{TRACCAR_URL}/api/positions", headers=headers, auth=auth, timeout=8.0)
         if resp_pos.status_code != 200:
             return None
         

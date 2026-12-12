@@ -24,11 +24,11 @@ export const PanelTaxista = ({
 
 }) => {
 
-  const [estadoActual, setEstadoActual] = useState(perfilTaxista?.estado || 'inactivo');
+  const [estadoActual, setEstadoActual] = useState(
+    (perfilTaxista?.estado || perfilTaxista?.estado_servicio || 'inactivo').toLowerCase()
+  );
 
   const [cargandoEstado, setCargandoEstado] = useState(false);
-
- 
 
   // Estados para almacenar las posiciones globales que llegan de Traccar
   const [posicionesGpsGlobales, setPosicionesGpsGlobales] = useState([]);
@@ -44,18 +44,12 @@ export const PanelTaxista = ({
     return () => { activo = false; };
   }, [miUbicacion?.lat, miUbicacion?.lng]);
 
-
-
   // Sincronizar el estado local
-
   useEffect(() => {
-
-    if (perfilTaxista?.estado) {
-
-      setEstadoActual(perfilTaxista.estado.toLowerCase());
-
+    const est = perfilTaxista?.estado || perfilTaxista?.estado_servicio;
+    if (est) {
+      setEstadoActual(est.toLowerCase());
     }
-
   }, [perfilTaxista]);
 
 

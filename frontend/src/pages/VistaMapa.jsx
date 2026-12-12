@@ -244,6 +244,21 @@ export const VistaMapa = () => {
   }, [esCliente]);
 
   useEffect(() => {
+    if (!esTaxista) return;
+    let isMounted = true;
+    axiosClient
+      .get('/viajes/mi-carrera-activa')
+      .then((res) => {
+        if (isMounted && res.data) {
+          setCarreraTaxista(res.data);
+          setSolicitudesCercanas([]);
+        }
+      })
+      .catch(() => {});
+    return () => { isMounted = false; };
+  }, [esTaxista]);
+
+  useEffect(() => {
     if (!esCliente || !viajeIdActual) return;
 
     let isMounted = true;

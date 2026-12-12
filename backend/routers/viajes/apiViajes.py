@@ -114,6 +114,28 @@ def obtener_viaje_activo_usuario(
     return serviceViajes.getViajeById(db, viaje.id)
 
 
+@router.get(
+    "/mi-carrera-activa",
+    response_model=Optional[models.ViajeResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Obtener la carrera activa del taxista en sesión",
+)
+def obtener_carrera_activa_taxista(
+    current_user: dict = Depends(permitir_taxista),
+    db: Session = Depends(get_db),
+):
+    sql = text("""
+        SELECT id FROM solicitudes_viaje
+        WHERE taxista_id = :taxista_id
+          AND estado IN ('ACEPTADO', 'EN_CAMINO', 'EN_CURSO')
+        ORDER BY id DESC LIMIT 1
+    """)
+    viaje = db.execute(sql, {"taxista_id": current_user["id"]}).first()
+    if not viaje:
+        return None
+    return serviceViajes.getViajeById(db, viaje.id)
+
+
 @router.patch(
     "/{viaje_id}/aceptar",
     response_model=models.ViajeResponse,
