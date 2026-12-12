@@ -5,6 +5,7 @@ const SAN_GIL_CENTRO = { lat: 6.5550, lng: -73.1360 };
 
 export const useGeolocation = () => {
   const [ubicacion, setUbicacion] = useState(SAN_GIL_CENTRO);
+  const [telemetria, setTelemetria] = useState({ speed: 0, course: 0, accuracy: 0 });
   const [esGpsReal, setEsGpsReal] = useState(false);
 
   const [cargando, setCargando] = useState(true);
@@ -18,7 +19,7 @@ export const useGeolocation = () => {
     }
 
     const validarYEstablecerUbicacion = (posicion) => {
-      const { latitude, longitude } = posicion.coords;
+      const { latitude, longitude, speed, heading, accuracy } = posicion.coords;
 
       // 🛑 FILTRO ANTI-PIEDECUESTA / BUCARAMANGA
       // Rango geográfico válido alrededor de San Gil
@@ -28,6 +29,11 @@ export const useGeolocation = () => {
         setEsGpsReal(false);
       } else {
         setUbicacion({ lat: latitude, lng: longitude });
+        setTelemetria({
+          speed: speed && Number.isFinite(speed) ? Math.round(speed * 3.6) : 0,
+          course: heading && Number.isFinite(heading) ? Math.round(heading) : 0,
+          accuracy: accuracy && Number.isFinite(accuracy) ? Math.round(accuracy) : 0,
+        });
         setEsGpsReal(true);
       }
       setCargando(false);
@@ -58,5 +64,5 @@ export const useGeolocation = () => {
     return () => navigator.geolocation.clearWatch(watchId);
   }, []);
 
-  return { ubicacion, esGpsReal, cargando, error, setUbicacion };
+  return { ubicacion, telemetria, esGpsReal, cargando, error, setUbicacion };
 };

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 // Importamos la función desde tu archivo de servicios en lugar de usar axiosClient directo
 import { obtenerPosicionesGps } from '../api/traccarService'; // o '../api/viajeService' dependiendo de dónde la declaraste
 
-export const useGpsTaxis = (intervaloMs = 5000) => {
+export const useGpsTaxis = (intervaloMs = 3000) => {
   const [taxisGps, setTaxisGps] = useState([]);
   const [cargandoGps, setCargandoGps] = useState(true);
   const [errorGps, setErrorGps] = useState(null);

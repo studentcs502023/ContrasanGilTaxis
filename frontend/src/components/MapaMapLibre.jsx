@@ -71,6 +71,8 @@ export const MapaSanGil = ({
   const [mapListo, setMapListo] = useState(false);
   const [placaTaxista, setPlacaTaxista] = useState('');
   const [siguiendoTaxi, setSiguiendoTaxi] = useState(true);
+  const [siguiendoUsuario, setSiguiendoUsuario] = useState(true);
+  const [vista3D, setVista3D] = useState(false);
 
   const SAN_GIL_CENTRO = { lat: 6.555, lng: -73.136 };
   
@@ -107,9 +109,24 @@ export const MapaSanGil = ({
       style: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
       center: [currentLng, currentLat],
       zoom: 15,
+      minZoom: 11,
+      maxZoom: 20,
+      maxPitch: 75,
+      dragPan: true,
+      dragRotate: true,
+      touchZoomRotate: true,
+      touchPitch: true,
+      pitchWithRotate: true,
     });
 
-    map.current.addControl(new maplibregl.NavigationControl(), 'top-right');
+    map.current.addControl(
+      new maplibregl.NavigationControl({
+        visualizePitch: true,
+        showCompass: true,
+        showZoom: true,
+      }),
+      'top-right'
+    );
 
     map.current.on('load', () => {
       if (!map.current) return;
@@ -173,6 +190,12 @@ export const MapaSanGil = ({
 
     map.current.on('dragstart', () => {
       setSiguiendoTaxi(false);
+      setSiguiendoUsuario(false);
+    });
+
+    map.current.on('pitchstart', () => {
+      setSiguiendoTaxi(false);
+      setSiguiendoUsuario(false);
     });
 
     map.current.on('click', (e) => {
@@ -226,10 +249,10 @@ export const MapaSanGil = ({
       pasajeroMarkerRef.current.setLngLat(coords);
     }
 
-    if (modo === 'pasajero' && !datosTaxiAsignado) {
+    if (modo === 'pasajero' && !datosTaxiAsignado && siguiendoUsuario) {
       map.current.easeTo({ center: coords, duration: 700 });
     }
-  }, [ubicacionPasajero, mapListo, modo, datosTaxiAsignado]);
+  }, [ubicacionPasajero, mapListo, modo, datosTaxiAsignado, siguiendoUsuario]);
   // Marcador para el Taxi y Radar (Movimiento en tiempo real)
   useEffect(() => {
     if (!map.current || !mapListo) return;
@@ -396,23 +419,66 @@ export const MapaSanGil = ({
     });
   }, [rutaRecorrido, mapListo]);
 
+  const toggleAngulo3D = () => {
+    const nuevo = !vista3D;
+    setVista3D(nuevo);
+    map.current?.easeTo({
+      pitch: nuevo ? 55 : 0,
+      bearing: nuevo ? -20 : 0,
+      duration: 600,
+    });
+  };
+
   return (
-    <div className="w-full h-full relative">
+    <div className="w-full h-full relative touch-none">
       <div ref={mapContainer} className="w-full h-full" />
-      {!siguiendoTaxi && ((modo === 'taxista' && taxistaLat && taxistaLng) || (modo === 'pasajero' && datosTaxiAsignado)) && (
+
+      <div className="absolute bottom-16 left-4 z-40 flex flex-wrap items-center gap-2">
+        {modo === 'pasajero' && ubicacionPasajero && !siguiendoUsuario && (
+          <button
+            type="button"
+            onClick={() => {
+              setSiguiendoUsuario(true);
+              map.current?.easeTo({
+                center: [Number(ubicacionPasajero.lng), Number(ubicacionPasajero.lat)],
+                zoom: 16,
+                duration: 600,
+              });
+            }}
+            className="px-3 py-1.5 rounded-full bg-blue-600/95 hover:bg-blue-500 text-white border border-blue-400/60 text-xs font-bold shadow-lg backdrop-blur-md cursor-pointer transition-colors"
+          >
+            📍 Centrar en mí
+          </button>
+        )}
+
+        {!siguiendoTaxi && ((modo === 'taxista' && taxistaLat && taxistaLng) || (modo === 'pasajero' && datosTaxiAsignado)) && (
+          <button
+            type="button"
+            onClick={() => {
+              setSiguiendoTaxi(true);
+              const targetLng = modo === 'taxista' ? currentLng : datosTaxiAsignado.lng;
+              const targetLat = modo === 'taxista' ? currentLat : datosTaxiAsignado.lat;
+              map.current?.easeTo({ center: [targetLng, targetLat], duration: 600 });
+            }}
+            className="px-3 py-1.5 rounded-full bg-slate-900/95 hover:bg-amber-500 hover:text-slate-950 text-amber-300 border border-amber-500/50 text-xs font-bold shadow-lg backdrop-blur-md cursor-pointer transition-colors"
+          >
+            🎯 Centrar en el taxi
+          </button>
+        )}
+
         <button
           type="button"
-          onClick={() => {
-            setSiguiendoTaxi(true);
-            const targetLng = modo === 'taxista' ? currentLng : datosTaxiAsignado.lng;
-            const targetLat = modo === 'taxista' ? currentLat : datosTaxiAsignado.lat;
-            map.current?.easeTo({ center: [targetLng, targetLat], duration: 600 });
-          }}
-          className="absolute bottom-16 left-4 z-40 px-3 py-1.5 rounded-full bg-slate-900/95 hover:bg-amber-500 hover:text-slate-950 text-amber-300 border border-amber-500/50 text-xs font-bold shadow-lg backdrop-blur-md cursor-pointer transition-colors"
+          onClick={toggleAngulo3D}
+          title="Cambiar ángulo de vista del mapa (2D / 3D)"
+          className={`px-3 py-1.5 rounded-full text-xs font-bold border shadow-lg backdrop-blur-md cursor-pointer transition-colors ${
+            vista3D
+              ? 'bg-amber-500 text-slate-950 border-amber-300'
+              : 'bg-slate-900/95 hover:bg-slate-800 text-slate-200 border-slate-700'
+          }`}
         >
-          🎯 Centrar en el taxi
+          🧭 {vista3D ? 'Vista 2D' : 'Vista 3D'}
         </button>
-      )}
+      </div>
     </div>
   );
 };

@@ -26,8 +26,8 @@ import { anunciarCarreraAceptada } from '../utils/vozTaxista';
 export const VistaMapa = () => {
   const navigate = useNavigate();
   const { isPassenger, isTaxi, user } = useAuth();
-  const { ubicacion: miUbicacion, esGpsReal, setUbicacion: setMiUbicacion } = useGeolocation();
-  const { taxisGps } = useGpsTaxis(5000);
+  const { ubicacion: miUbicacion, telemetria, esGpsReal, setUbicacion: setMiUbicacion } = useGeolocation();
+  const { taxisGps } = useGpsTaxis(3000);
 
   const esAdmin = String(user?.rol || '').toUpperCase() === 'ADMIN';
   const esTaxista = Boolean(isTaxi || user?.rol === 'TAXISTA' || user?.rol === 'CONDUCTOR');
@@ -326,18 +326,21 @@ export const VistaMapa = () => {
   const ultimoEnvioGpsRef = useRef({ lat: null, lng: null, ts: 0 });
   const miUbicacionRef = useRef(miUbicacion);
   miUbicacionRef.current = miUbicacion;
+  const telemetriaRef = useRef(telemetria);
+  telemetriaRef.current = telemetria;
 
-  // Emisor adaptativo del navegador del taxista (5s en carrera, 20s libre; evita saturar el servidor)
+  // Emisor adaptativo del navegador del taxista (3s en carrera, 20s libre; evita saturar el servidor)
   useEffect(() => {
     if (!esTaxista || !perfilTaxista) return;
-    const uniqueId = perfilTaxista.placa || String(user?.id || '');
+    const uniqueId = perfilTaxista.traccar_device_id || perfilTaxista.placa || String(user?.id || '');
     if (!uniqueId) return;
 
     const enCarrera = Boolean(carreraTaxista);
-    const intervaloMs = enCarrera ? 5000 : 20000;
+    const intervaloMs = enCarrera ? 3000 : 20000;
 
     const enviarSiAplica = () => {
       const pos = miUbicacionRef.current;
+      const tel = telemetriaRef.current || {};
       if (!pos?.lat || !pos?.lng) return;
 
       const ahora = Date.now();
@@ -354,6 +357,9 @@ export const VistaMapa = () => {
         uniqueId,
         lat: pos.lat,
         lng: pos.lng,
+        speed: tel.speed || 0,
+        course: tel.course || 0,
+        accuracy: tel.accuracy || 0,
       });
     };
 
@@ -614,8 +620,8 @@ export default VistaMapa;
 
 // export const VistaMapa = () => {
 //   const { isPassenger, isTaxi, user } = useAuth();
-//   const { ubicacion: miUbicacion, esGpsReal, setUbicacion: setMiUbicacion } = useGeolocation();
-//   const { taxisGps } = useGpsTaxis(5000);
+//   const { ubicacion: miUbicacion, telemetria, esGpsReal, setUbicacion: setMiUbicacion } = useGeolocation();
+//   const { taxisGps } = useGpsTaxis(3000);
 
 //   const esTaxista = Boolean(isTaxi || user?.rol === 'TAXISTA' || user?.rol === 'CONDUCTOR');
 //   const esCliente = Boolean(isPassenger || user?.rol === 'CLIENTE' || user?.rol === 'PASAJERO');

@@ -138,9 +138,8 @@ export const PanelTaxista = ({
 
 
 
-    // Intervalo de actualización cada 5 segundos para tiempo real
-
-    const intervalo = setInterval(consultarDatosTraccar, 5000);
+    // Intervalo de actualización cada 3 segundos para tiempo real
+    const intervalo = setInterval(consultarDatosTraccar, 3000);
 
 
 
@@ -303,7 +302,6 @@ export const PanelTaxista = ({
 
             </span>
 
-            <span className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => anunciarCarreraAceptada(servicioActivo)}
@@ -312,10 +310,6 @@ export const PanelTaxista = ({
               >
                 <Volume2 className="h-3.5 w-3.5" />
               </button>
-              <span className="text-xs font-mono font-bold text-amber-400">
-                ${servicioActivo.precio_estimado || '6,900'} COP
-              </span>
-            </span>
 
           </div>
 
@@ -438,7 +432,7 @@ export const PanelTaxista = ({
 
                       <div className="text-[10px] text-slate-400">
 
-                        A {Math.round(solicitud.distancia_metros || 150)}m • <span className="text-emerald-400 font-semibold">${solicitud.precio_estimado || '6,900'} COP</span> • Espera: {solicitud.tiempo_espera_min || 3} min (solo poco tráfico)
+                        A {Math.round(solicitud.distancia_metros || 150)}m • Espera: {solicitud.tiempo_espera_min || 3} min (solo poco tráfico)
 
                       </div>
 

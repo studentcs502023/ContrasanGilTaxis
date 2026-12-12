@@ -10,7 +10,10 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from connections.database import get_db, SessionLocal
-from routers.traccar.serviceTraccar import obtener_posiciones_traccar_local
+from routers.traccar.serviceTraccar import (
+    obtener_posiciones_traccar_local,
+    registrar_dispositivo_en_traccar,
+)
 
 router = APIRouter(tags=["Tracking Tiempo Real & WebSockets"])
 
@@ -267,18 +270,20 @@ def _reenviar_a_traccar_osmand(
     osmand_url = os.getenv("TRACCAR_OSMAND_URL", "http://localhost:5055").strip().rstrip("/")
     if not osmand_url:
         return
+    uid = str(unique_id).strip()
+    params = {
+        "id": uid,
+        "lat": lat,
+        "lon": lng,
+        "speed": speed,
+        "bearing": course,
+    }
     try:
-        requests.get(
-            osmand_url,
-            params={
-                "id": str(unique_id).strip(),
-                "lat": lat,
-                "lon": lng,
-                "speed": speed,
-                "bearing": course,
-            },
-            timeout=2.0,
-        )
+        resp = requests.get(osmand_url, params=params, timeout=3.0)
+        if resp.status_code == 400:
+            # Si el dispositivo aún no existe en Traccar, lo registramos y reintentamos
+            if registrar_dispositivo_en_traccar(uid, uid):
+                requests.get(osmand_url, params=params, timeout=3.0)
     except requests.RequestException:
         pass
 
