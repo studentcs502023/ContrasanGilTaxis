@@ -570,8 +570,8 @@ export const ModalVipPasajero = ({
                   </div>
                   <div className="p-2 rounded-xl bg-slate-800/80 border border-slate-700">
                     <Radio className="h-3.5 w-3.5 text-amber-400 mx-auto mb-1" />
-                    <span className="block font-bold text-white">Radio 4 km</span>
-                    <span className="text-slate-400">vs 1.5 km gratis</span>
+                    <span className="block font-bold text-white">Radio 500 m</span>
+                    <span className="text-slate-400">vs 1 km normal</span>
                   </div>
                   <div className="p-2 rounded-xl bg-slate-800/80 border border-slate-700">
                     <Sparkles className="h-3.5 w-3.5 text-amber-400 mx-auto mb-1" />

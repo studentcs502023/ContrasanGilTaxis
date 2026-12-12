@@ -5,11 +5,8 @@ const SAN_GIL_CENTRO = { lat: 6.5550, lng: -73.1360 };
 
 export const useGeolocation = () => {
   const [ubicacion, setUbicacion] = useState(SAN_GIL_CENTRO);
+  const [esGpsReal, setEsGpsReal] = useState(false);
 
-
-
-
- 
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState(null);
 
@@ -28,8 +25,10 @@ export const useGeolocation = () => {
       if (latitude > 6.65 || latitude < 6.45 || longitude < -73.30 || longitude > -73.00) {
         console.warn('GPS por IP fuera del rango de San Gil. Manteniendo centro de San Gil.');
         setUbicacion(SAN_GIL_CENTRO);
+        setEsGpsReal(false);
       } else {
         setUbicacion({ lat: latitude, lng: longitude });
+        setEsGpsReal(true);
       }
       setCargando(false);
     };
@@ -39,6 +38,7 @@ export const useGeolocation = () => {
       console.info('GPS del navegador no disponible/expirado. Asignando centro de San Gil.');
       setError(err.message);
       setUbicacion(SAN_GIL_CENTRO);
+      setEsGpsReal(false);
       setCargando(false);
     };
 
@@ -58,5 +58,5 @@ export const useGeolocation = () => {
     return () => navigator.geolocation.clearWatch(watchId);
   }, []);
 
-  return { ubicacion, cargando, error, setUbicacion };
+  return { ubicacion, esGpsReal, cargando, error, setUbicacion };
 };

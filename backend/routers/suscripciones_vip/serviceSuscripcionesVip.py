@@ -10,6 +10,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from routers.suscripciones_vip import models
+from services.emailBrevo import enviar_correo_confirmacion_vip
 
 PLANES_VIP = {
     "VIP_30_DIAS": {"monto_cop": 19900.0, "monto_centavos": 1990000, "dias": 30},
@@ -352,7 +353,7 @@ def obtener_estado_vip_completo(db: Session, pasajero_id: int) -> models.EstadoV
         dias_restantes=estado["dias_restantes"],
         puede_cancelar_ahora=estado["puede_cancelar_ahora"],
         fecha_habilitada_cancelacion=estado["fecha_habilitada_cancelacion"],
-        radio_busqueda_m=4000 if es_vip else 1500,
+        radio_busqueda_m=500 if es_vip else 1000,
         tiempo_espera_min=7 if es_vip else 3,
         fast_track_activo=es_vip,
         preferencias=obtener_preferencias_pasajero(db, pasajero_id),
@@ -595,7 +596,22 @@ def procesar_evento_pago_wompi(
             metodo_pago=models.MetodoPagoVip.WOMPI,
             dias_activados=int(pago["dias_activados"] or 30),
         )
-        registrarSuscripcionVip(db=db, datos=datos_vip, admin_id=pago["pasajero_id"])
+        sub = registrarSuscripcionVip(db=db, datos=datos_vip, admin_id=pago["pasajero_id"])
+
+        usr = db.execute(
+            text("SELECT nombre, email FROM usuarios WHERE id = :id"),
+            {"id": pago["pasajero_id"]},
+        ).mappings().first()
+        if usr and usr["email"]:
+            enviar_correo_confirmacion_vip(
+                email=usr["email"],
+                nombre=usr["nombre"] or "Pasajero",
+                referencia=referencia,
+                monto_cop=float(pago["monto_centavos"]) / 100.0,
+                dias=int(pago["dias_activados"] or 30),
+                vip_hasta_texto=sub.fecha_fin.strftime("%d/%m/%Y"),
+            )
+
         return {"procesado": True, "duplicado": False, "estado": "APPROVED"}
 
     db.commit()

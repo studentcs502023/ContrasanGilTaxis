@@ -74,3 +74,32 @@ def logout():
         status_code=status.HTTP_200_OK,
         content={"mensaje": "Sesión cerrada correctamente"}
     )
+
+
+@router.post(
+    "/olvide-contrasena",
+    status_code=status.HTTP_200_OK,
+    summary="Solicitar código de recuperación de contraseña por correo (Brevo)",
+)
+def olvide_contrasena(
+    datos: models.OlvideContrasenaRequest,
+    db: Session = Depends(get_db),
+):
+    return serviceAuth.solicitar_recuperacion_contrasena(db, datos.telefono_o_email)
+
+
+@router.post(
+    "/restablecer-contrasena",
+    status_code=status.HTTP_200_OK,
+    summary="Verificar código OTP y actualizar contraseña",
+)
+def restablecer_contrasena(
+    datos: models.RestablecerContrasenaRequest,
+    db: Session = Depends(get_db),
+):
+    return serviceAuth.restablecer_contrasena_con_codigo(
+        db,
+        datos.telefono_o_email,
+        datos.codigo,
+        datos.nueva_contrasena,
+    )

@@ -1,5 +1,7 @@
+import os
 import math
 import asyncio
+import requests
 from datetime import datetime, timezone, timedelta
 from typing import Dict, List, Optional, Any
 from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect
@@ -252,6 +254,35 @@ def procesar_y_guardar_posicion(
     }
 
 
+def _reenviar_a_traccar_osmand(
+    unique_id: Optional[str],
+    lat: float,
+    lng: float,
+    speed: float = 0.0,
+    course: float = 0.0,
+) -> None:
+    """Reenvía de forma no bloqueante el GPS real del navegador hacia Traccar (OsmAnd 5055)."""
+    if not unique_id:
+        return
+    osmand_url = os.getenv("TRACCAR_OSMAND_URL", "http://localhost:5055").strip().rstrip("/")
+    if not osmand_url:
+        return
+    try:
+        requests.get(
+            osmand_url,
+            params={
+                "id": str(unique_id).strip(),
+                "lat": lat,
+                "lon": lng,
+                "speed": speed,
+                "bearing": course,
+            },
+            timeout=2.0,
+        )
+    except requests.RequestException:
+        pass
+
+
 @router.post("/api/tracking/posicion")
 async def recibir_posicion_tracking(
     datos: PosicionTraccarIn,
@@ -259,7 +290,8 @@ async def recibir_posicion_tracking(
 ):
     """
     Endpoint receptor (Webhook de Traccar o emisor adaptativo del navegador del taxista)
-    que registra la posición en viaje_posiciones y la retransmite por WebSocket.
+    que registra la posición en viaje_posiciones, actualiza Traccar 5055 si viene del navegador
+    y la retransmite por WebSocket.
     """
     pos_obj = datos.position or {}
     dev_obj = datos.device or {}
@@ -268,6 +300,22 @@ async def recibir_posicion_tracking(
     lng = datos.longitude if datos.longitude is not None else (datos.lng if datos.lng is not None else pos_obj.get("longitude"))
     if lat is None or lng is None:
         return {"ok": False, "motivo": "Coordenadas faltantes."}
+
+    speed_val = float(datos.speed or pos_obj.get("speed") or 0.0)
+    course_val = float(datos.course or pos_obj.get("course") or 0.0)
+
+    # Si viene del navegador del taxista (no del webhook de Traccar), sincronizar hacia Traccar 5055 en background
+    if not datos.position and (datos.uniqueId or datos.identificador):
+        asyncio.create_task(
+            asyncio.to_thread(
+                _reenviar_a_traccar_osmand,
+                datos.uniqueId or datos.identificador,
+                float(lat),
+                float(lng),
+                speed_val,
+                course_val,
+            )
+        )
 
     evento = procesar_y_guardar_posicion(
         db=db,
@@ -281,8 +329,8 @@ async def recibir_posicion_tracking(
         ],
         lat=float(lat),
         lng=float(lng),
-        course=float(datos.course or pos_obj.get("course") or 0.0),
-        speed=float(datos.speed or pos_obj.get("speed") or 0.0),
+        course=course_val,
+        speed=speed_val,
         accuracy=float(datos.accuracy or pos_obj.get("accuracy") or 0.0),
         raw_time=datos.fixTime or datos.deviceTime or pos_obj.get("fixTime") or pos_obj.get("deviceTime"),
     )

@@ -120,11 +120,11 @@ def crearSolicitud(db: Session, pasajero_id: int, datos: models.ViajeCreate):
     if datos.radio_busqueda is not None and datos.radio_busqueda >= 50000:
         radio_busqueda_val = datos.radio_busqueda
     elif es_vip:
-        # Usuario VIP: radio ampliado a 4 km (4000 m)
-        radio_busqueda_val = max(float(datos.radio_busqueda or 0), 4000.0)
+        # Usuario VIP: radio cercano de 500 m
+        radio_busqueda_val = float(datos.radio_busqueda) if datos.radio_busqueda is not None else 500.0
     else:
-        # Usuario gratuito: 1.5 km (o el radio explícito enviado)
-        radio_busqueda_val = float(datos.radio_busqueda) if datos.radio_busqueda is not None else 1500.0
+        # Usuario normal: radio de 1 km (1000 m)
+        radio_busqueda_val = float(datos.radio_busqueda) if datos.radio_busqueda is not None else 1000.0
 
     tiempo_espera_val = 7 if es_vip else 3
     preferencias_lista = (
@@ -302,9 +302,8 @@ def getSolicitudesPendientesCercanas(
             dist = float(merged.get("distancia_metros") or 0.0)
             radio_sol = float(merged.get("radio_busqueda") or radio_metros)
             es_global = radio_sol >= 50000
-            es_vip_en_rango = merged["es_prioridad_vip"] and dist <= radio_sol
 
-            if es_global or es_vip_en_rango or dist <= radio_metros:
+            if es_global or dist <= radio_sol or dist <= radio_metros:
                 resultados.append(_row_to_viaje_response(merged))
 
         # Fast-Track: solicitudes VIP saltan al principio de la cola de despacho

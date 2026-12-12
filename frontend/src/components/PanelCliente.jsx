@@ -23,6 +23,7 @@ export const PanelCliente = ({
   const [destinoConfirmado, setDestinoConfirmado] = useState(null);
   const [direccionOrigenLegible, setDireccionOrigenLegible] = useState('');
   const [modoVipPedido, setModoVipPedido] = useState('atajos'); // 'atajos' | 'paradas' (mutuamente excluyentes)
+  const [ultimoPedidoGlobal, setUltimoPedidoGlobal] = useState(false);
   const [rutaParadasId, setRutaParadasId] = useState(null);
 
   const rutasExpress = (estadoVip?.rutas_guardadas || []).filter((r) =>
@@ -111,6 +112,7 @@ export const PanelCliente = ({
 
   // 🔴 NUEVO: Modificamos la función para que acepte si es global o no
   const handleConfirmarPedido = (esGlobal = false) => {
+    setUltimoPedidoGlobal(Boolean(esGlobal));
     const textoDestinoFinal = rutaParadasActiva
       ? `[${rutaParadasActiva.nombre}] ${rutaParadasActiva.paradas.map((p) => p.nombre).join(' → ')}`
       : (busqueda.trim() !== '' ? busqueda.trim() : 'A convenir');
@@ -213,7 +215,7 @@ export const PanelCliente = ({
         </div>
         <div>
           <h4 className="font-bold text-base text-slate-100 flex items-center justify-center gap-1.5">
-            Buscando taxis cercanos...
+            {ultimoPedidoGlobal ? 'Buscando en toda la ciudad...' : 'Buscando taxis cercanos...'}
             {estadoVip?.es_vip && (
               <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full">
                 ⚡ Fast-Track
@@ -221,9 +223,13 @@ export const PanelCliente = ({
             )}
           </h4>
           <p className="text-xs text-slate-400 mt-1">
-            {estadoVip?.es_vip
-              ? 'Prioridad VIP activa • Radio ampliado a 4 km • 7 min de espera (solo zonas con poco tráfico)'
-              : 'Notificando a los conductores disponibles en San Gil (1.5 km)'}
+            {ultimoPedidoGlobal
+              ? (estadoVip?.es_vip
+                  ? 'Notificando a TODOS los taxistas (50 km) • Prioridad VIP • 7 min de espera (solo poco tráfico)'
+                  : 'Notificando a TODOS los conductores disponibles en San Gil (alcance 50 km)')
+              : (estadoVip?.es_vip
+                  ? 'Prioridad VIP activa • Radio cercano de 500 m • 7 min de espera (solo zonas con poco tráfico)'
+                  : 'Notificando a los conductores disponibles en San Gil (1 km)')}
           </p>
         </div>
         <button
@@ -336,7 +342,10 @@ export const PanelCliente = ({
                       key={ruta.id}
                       type="button"
                       disabled={cargandoSolicitud}
-                      onClick={() => onViajeExpress && onViajeExpress(ruta.id)}
+                      onClick={() => {
+                        setUltimoPedidoGlobal(true);
+                        if (onViajeExpress) onViajeExpress(ruta.id);
+                      }}
                       title={`Enviar solicitud global (50.000m) hacia ${ruta.paradas?.[0]?.nombre || ruta.nombre}`}
                       className="py-1.5 px-2.5 rounded-lg bg-slate-900/90 hover:bg-amber-500 hover:text-slate-950 border border-amber-500/40 text-xs font-bold text-amber-200 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                     >

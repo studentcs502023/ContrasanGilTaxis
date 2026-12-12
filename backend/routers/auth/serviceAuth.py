@@ -2,6 +2,7 @@
 
 import jwt
 import bcrypt
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 from sqlalchemy.orm import Session
@@ -11,6 +12,10 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 from routers.auth.models import UsuarioCreate, RolEnum
 from connections.database import get_db
+from services.emailBrevo import (
+    enviar_correo_bienvenida,
+    enviar_correo_codigo_recuperacion,
+)
 
 # Configuración de claves y firma de JWT
 JWT_SECRET_KEY = "e83a9f4c8b2d1e0f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f"
@@ -228,6 +233,8 @@ def registrar_nuevo_usuario(db: Session, datos: UsuarioCreate, current_user: Opt
             detail=f"Error al guardar el usuario en la base de datos: {str(e)}"
         )
 
+    enviar_correo_bienvenida(email_normalizado, datos.nombre.strip(), rol_str)
+
     return {
         "id": usuario_id,
         "nombre": datos.nombre,
@@ -235,3 +242,146 @@ def registrar_nuevo_usuario(db: Session, datos: UsuarioCreate, current_user: Opt
         "email": datos.email,
         "rol": rol_str
     }
+
+
+_RECOVERY_SCHEMA_READY = False
+
+
+def ensure_auth_recovery_schema(db: Session) -> None:
+    global _RECOVERY_SCHEMA_READY
+    if _RECOVERY_SCHEMA_READY:
+        return
+    db.execute(text("""
+        CREATE TABLE IF NOT EXISTS codigos_recuperacion (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            usuario_id INT NOT NULL,
+            email VARCHAR(150) NOT NULL,
+            codigo VARCHAR(10) NOT NULL,
+            expira_en DATETIME NOT NULL,
+            usado BOOLEAN NOT NULL DEFAULT FALSE,
+            creado_en DATETIME DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_rec_usuario (usuario_id)
+        )
+    """))
+    db.commit()
+    _RECOVERY_SCHEMA_READY = True
+
+
+def solicitar_recuperacion_contrasena(db: Session, telefono_o_email: str) -> dict:
+    ensure_auth_recovery_schema(db)
+    ident = telefono_o_email.strip()
+    usuario = db.execute(
+        text("""
+            SELECT id, nombre, email
+            FROM usuarios
+            WHERE (telefono = :ident OR LOWER(email) = LOWER(:ident))
+              AND estado_cuenta = 'ACTIVO'
+            LIMIT 1
+        """),
+        {"ident": ident},
+    ).mappings().first()
+
+    if not usuario:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No encontramos una cuenta activa con ese teléfono o correo.",
+        )
+
+    if not usuario["email"]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Esta cuenta no tiene un correo electrónico registrado para enviar el código.",
+        )
+
+    codigo = f"{secrets.randbelow(900000) + 100000}"
+    expira_en = datetime.now() + timedelta(minutes=15)
+
+    db.execute(
+        text("UPDATE codigos_recuperacion SET usado = TRUE WHERE usuario_id = :uid AND usado = FALSE"),
+        {"uid": usuario["id"]},
+    )
+    db.execute(
+        text("""
+            INSERT INTO codigos_recuperacion (usuario_id, email, codigo, expira_en, usado)
+            VALUES (:uid, :email, :codigo, :expira, FALSE)
+        """),
+        {"uid": usuario["id"], "email": usuario["email"], "codigo": codigo, "expira": expira_en},
+    )
+    db.commit()
+
+    enviado = enviar_correo_codigo_recuperacion(usuario["email"], usuario["nombre"], codigo)
+    if not enviado:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="No se pudo enviar el correo de recuperación. Verifica la configuración de Brevo.",
+        )
+
+    partes = usuario["email"].split("@")
+    correo_oculto = f"{partes[0][:2]}***@{partes[1]}" if len(partes) == 2 else usuario["email"]
+    return {
+        "mensaje": f"Enviamos un código de verificación a {correo_oculto}. Revisa tu bandeja o spam.",
+        "email_destino": correo_oculto,
+    }
+
+
+def restablecer_contrasena_con_codigo(
+    db: Session, telefono_o_email: str, codigo: str, nueva_contrasena: str
+) -> dict:
+    ensure_auth_recovery_schema(db)
+    ident = telefono_o_email.strip()
+    usuario = db.execute(
+        text("""
+            SELECT id
+            FROM usuarios
+            WHERE (telefono = :ident OR LOWER(email) = LOWER(:ident))
+              AND estado_cuenta = 'ACTIVO'
+            LIMIT 1
+        """),
+        {"ident": ident},
+    ).mappings().first()
+
+    if not usuario:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Cuenta no encontrada.",
+        )
+
+    registro = db.execute(
+        text("""
+            SELECT id, expira_en
+            FROM codigos_recuperacion
+            WHERE usuario_id = :uid
+              AND codigo = :codigo
+              AND usado = FALSE
+            ORDER BY id DESC
+            LIMIT 1
+        """),
+        {"uid": usuario["id"], "codigo": codigo.strip()},
+    ).mappings().first()
+
+    if not registro:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Código inválido o ya utilizado.",
+        )
+
+    if registro["expira_en"] < datetime.now():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El código ha expirado. Solicita uno nuevo.",
+        )
+
+    pwd_bytes = nueva_contrasena.encode("utf-8")[:72]
+    nuevo_hash = bcrypt.hashpw(pwd_bytes, bcrypt.gensalt()).decode("utf-8")
+
+    db.execute(
+        text("UPDATE usuarios SET contrasena_hash = :hash WHERE id = :uid"),
+        {"hash": nuevo_hash, "uid": usuario["id"]},
+    )
+    db.execute(
+        text("UPDATE codigos_recuperacion SET usado = TRUE WHERE id = :rid"),
+        {"rid": registro["id"]},
+    )
+    db.commit()
+
+    return {"mensaje": "Contraseña actualizada correctamente. Ya puedes iniciar sesión."}

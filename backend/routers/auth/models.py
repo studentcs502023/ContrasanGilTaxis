@@ -51,3 +51,13 @@ class TokenResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class OlvideContrasenaRequest(BaseModel):
+    telefono_o_email: str = Field(..., min_length=3, max_length=150)
+
+
+class RestablecerContrasenaRequest(BaseModel):
+    telefono_o_email: str = Field(..., min_length=3, max_length=150)
+    codigo: str = Field(..., min_length=4, max_length=10)
+    nueva_contrasena: str = Field(..., min_length=6)

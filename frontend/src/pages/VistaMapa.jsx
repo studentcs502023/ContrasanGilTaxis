@@ -26,7 +26,7 @@ import { anunciarCarreraAceptada } from '../utils/vozTaxista';
 export const VistaMapa = () => {
   const navigate = useNavigate();
   const { isPassenger, isTaxi, user } = useAuth();
-  const { ubicacion: miUbicacion, setUbicacion: setMiUbicacion } = useGeolocation();
+  const { ubicacion: miUbicacion, esGpsReal, setUbicacion: setMiUbicacion } = useGeolocation();
   const { taxisGps } = useGpsTaxis(5000);
 
   const esAdmin = String(user?.rol || '').toUpperCase() === 'ADMIN';
@@ -136,7 +136,10 @@ export const VistaMapa = () => {
     return null;
   }, [esTaxista, perfilTaxista, taxisGps]);
 
-  const centroRadar = esTaxista ? (miUbicacionTraccar || miUbicacion) : miUbicacion;
+  // Priorizar el GPS real del dispositivo del taxista; usar Traccar como respaldo
+  const centroRadar = esTaxista
+    ? (esGpsReal ? miUbicacion : (miUbicacionTraccar || miUbicacion))
+    : miUbicacion;
 
 
 // 🚖 4. COORDENADAS EN TIEMPO REAL DEL TAXI ASIGNADO AL CLIENTE (Lógica DiDi/Uber)
@@ -369,8 +372,8 @@ export const VistaMapa = () => {
         precio_estimado: parseFloat(informacionDestino?.precio || 6900.0),
         metodo_pago: 'EFECTIVO',
         paradas: informacionDestino?.paradas || null,
-        // Radio de búsqueda: 50000m global, 4000m VIP, 1500m estándar
-        radio_busqueda: esGlobal ? 50000 : (estadoVip?.es_vip ? 4000 : 1500) 
+        // Radio de búsqueda: 50000m global, 500m VIP, 1000m (1 km) estándar
+        radio_busqueda: esGlobal ? 50000 : (estadoVip?.es_vip ? 500 : 1000) 
       };
 
       const respuesta = await viajeService.solicitarViaje(datosViaje);
@@ -596,7 +599,7 @@ export default VistaMapa;
 
 // export const VistaMapa = () => {
 //   const { isPassenger, isTaxi, user } = useAuth();
-//   const { ubicacion: miUbicacion, setUbicacion: setMiUbicacion } = useGeolocation();
+//   const { ubicacion: miUbicacion, esGpsReal, setUbicacion: setMiUbicacion } = useGeolocation();
 //   const { taxisGps } = useGpsTaxis(5000);
 
 //   const esTaxista = Boolean(isTaxi || user?.rol === 'TAXISTA' || user?.rol === 'CONDUCTOR');
@@ -671,7 +674,10 @@ export default VistaMapa;
 //     return null;
 //   }, [esTaxista, perfilTaxista, taxisGps]);
 
-//   const centroRadar = esTaxista ? (miUbicacionTraccar || miUbicacion) : miUbicacion;
+//   // Priorizar el GPS real del dispositivo del taxista; usar Traccar como respaldo
+//   const centroRadar = esTaxista
+//     ? (esGpsReal ? miUbicacion : (miUbicacionTraccar || miUbicacion))
+//     : miUbicacion;
 
 //   // 🚖 4. COORDENADAS EN TIEMPO REAL DEL TAXI ASIGNADO AL CLIENTE (Lógica DiDi/Uber)
 //   const posicionTaxiEnVivo = useMemo(() => {
