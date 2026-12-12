@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { buscarDireccionSanGil, obtenerDireccionPorCoordenadas } from '../api/geocodingService';
+import { BotonLogout } from './BotonLogout';
 import { MapPin, Navigation, Search, Loader2, X, Car, User, PhoneCall, RefreshCw, Star, Bookmark, ShieldCheck, Crown, Zap, Home, Briefcase, Clock, GraduationCap, Route } from 'lucide-react';
 
 export const PanelCliente = ({
@@ -263,20 +264,23 @@ export const PanelCliente = ({
           </div>
         </div>
 
-        {onAbrirVip && (
-          <button
-            type="button"
-            onClick={onAbrirVip}
-            className={`flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-1 rounded-full border transition-all cursor-pointer ${
-              estadoVip?.es_vip || perfilPasajero?.es_vip
-                ? 'bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 border-amber-300 shadow-md shadow-amber-500/20'
-                : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/40'
-            }`}
-          >
-            <Crown className="h-3.5 w-3.5" />
-            <span>VIP</span>
-          </button>
-        )}
+        <div className="flex items-center gap-1.5">
+          {onAbrirVip && (
+            <button
+              type="button"
+              onClick={onAbrirVip}
+              className={`flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-1 rounded-full border transition-all cursor-pointer ${
+                estadoVip?.es_vip || perfilPasajero?.es_vip
+                  ? 'bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 border-amber-300 shadow-md shadow-amber-500/20'
+                  : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/40'
+              }`}
+            >
+              <Crown className="h-3.5 w-3.5" />
+              <span>VIP</span>
+            </button>
+          )}
+          <BotonLogout variante="icono" className="!p-1.5" />
+        </div>
       </div>
 
       {/* Selector VIP exclusivo: Atajos 1-Clic O Viaje con Paradas Múltiples */}

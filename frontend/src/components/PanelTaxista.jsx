@@ -4,6 +4,7 @@ import { cambiarEstadoServicio } from '../api/taxistasService';
 import { obtenerPosicionesGps, obtenerPosicionTaxi } from '../api/traccarService';
 import { obtenerDireccionPorCoordenadas } from '../api/geocodingService';
 import { anunciarCarreraAceptada } from '../utils/vozTaxista';
+import { BotonLogout } from './BotonLogout';
 import { Car, User, MapPin, ShieldCheck, CheckCircle, Navigation, Radio, ChevronDown, ChevronUp, Volume2 } from 'lucide-react';
 
 
@@ -179,31 +180,22 @@ export const PanelTaxista = ({
 
 
 
-        {/* Botón Switch de Estado */}
-
-        <button
-
-          onClick={handleToggleEstado}
-
-          disabled={cargandoEstado || !!servicioActivo}
-
-          className={`px-3 py-1.5 rounded-xl font-bold text-xs border transition-all duration-300 flex items-center gap-2 ${
-
-            estadoActual === 'disponible'
-
-              ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40 hover:bg-emerald-500/30'
-
-              : 'bg-slate-800 text-slate-400 border-slate-700 hover:bg-slate-700'
-
-          }`}
-
-        >
-
-          <span className={`w-2 h-2 rounded-full ${estadoActual === 'disponible' ? 'bg-emerald-400 animate-ping' : 'bg-slate-500'}`} />
-
-          {cargandoEstado ? 'Cambiando...' : estadoActual === 'disponible' ? 'EN LÍNEA' : 'DESCONECTADO'}
-
-        </button>
+        {/* Botón Switch de Estado + Salir */}
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={handleToggleEstado}
+            disabled={cargandoEstado || !!servicioActivo}
+            className={`px-3 py-1.5 rounded-xl font-bold text-xs border transition-all duration-300 flex items-center gap-2 ${
+              estadoActual === 'disponible'
+                ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40 hover:bg-emerald-500/30'
+                : 'bg-slate-800 text-slate-400 border-slate-700 hover:bg-slate-700'
+            }`}
+          >
+            <span className={`w-2 h-2 rounded-full ${estadoActual === 'disponible' ? 'bg-emerald-400 animate-ping' : 'bg-slate-500'}`} />
+            {cargandoEstado ? 'Cambiando...' : estadoActual === 'disponible' ? 'EN LÍNEA' : 'DESCONECTADO'}
+          </button>
+          <BotonLogout variante="icono" className="!p-1.5" />
+        </div>
 
       </div>
 

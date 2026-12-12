@@ -465,7 +465,7 @@ export const VistaMapa = () => {
   };
 
   return (
-    <div className="relative w-full h-screen overflow-hidden bg-slate-950">
+    <div className="relative w-full h-[100dvh] overflow-hidden bg-slate-950">
       <div className="absolute bottom-4 left-4 z-40 flex items-center gap-2 px-3 py-1.5 bg-slate-900/90 border border-slate-700/80 rounded-full shadow-lg backdrop-blur-md">
         <Radio className="h-4 w-4 text-amber-400 animate-pulse" />
         <span className="text-xs font-semibold text-slate-200">
