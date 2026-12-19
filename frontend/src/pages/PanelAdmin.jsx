@@ -37,6 +37,7 @@ export const PanelAdmin = () => {
   const [guardando, setGuardando] = useState(false);
   const [subiendoCsv, setSubiendoCsv] = useState(false);
   const [resultadoCsv, setResultadoCsv] = useState(null);
+  const [actualizandoPagoId, setActualizandoPagoId] = useState(null);
   const csvInputRef = useRef(null);
   const [feedback, setFeedback] = useState(null);
   const [form, setForm] = useState({
@@ -67,6 +68,30 @@ export const PanelAdmin = () => {
   useEffect(() => {
     cargarResumen();
   }, []);
+
+  const handleTogglePagadoTaxista = async (taxista) => {
+    const nuevoEstado = !Boolean(taxista.pagado);
+    setActualizandoPagoId(taxista.id);
+    setFeedback(null);
+    try {
+      await axiosClient.patch(`/usuarios/admin/taxistas/${taxista.id}/pagado`, {
+        pagado: nuevoEstado,
+      });
+      setResumen((prev) => ({
+        ...prev,
+        taxistas: prev.taxistas.map((t) =>
+          t.id === taxista.id ? { ...t, pagado: nuevoEstado } : t
+        ),
+      }));
+    } catch (err) {
+      setFeedback({
+        tipo: 'error',
+        texto: err.response?.data?.detail || 'No se pudo actualizar el estado de pago.',
+      });
+    } finally {
+      setActualizandoPagoId(null);
+    }
+  };
 
   const totalAdmins = resumen.admins?.length || 0;
   const maxAdmins = resumen.max_admins || 3;
@@ -415,12 +440,13 @@ export const PanelAdmin = () => {
                     <th className="px-4 py-3">Vehículo</th>
                     <th className="px-4 py-3">Licencia</th>
                     <th className="px-4 py-3">Estado</th>
+                    <th className="px-4 py-3">Pago</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800">
                   {taxistasFiltrados.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
+                      <td colSpan={7} className="px-4 py-6 text-center text-slate-500">
                         No hay taxistas registrados para mostrar.
                       </td>
                     </tr>
@@ -442,6 +468,25 @@ export const PanelAdmin = () => {
                           >
                             {t.estado_servicio || 'INACTIVO'}
                           </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <button
+                            type="button"
+                            disabled={actualizandoPagoId === t.id}
+                            onClick={() => handleTogglePagadoTaxista(t)}
+                            title="Clic para cambiar estado de pago"
+                            className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold tracking-wide transition-colors cursor-pointer disabled:opacity-50 ${
+                              t.pagado
+                                ? 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/50'
+                                : 'bg-red-500/20 hover:bg-red-500/30 text-red-300 border border-red-500/50'
+                            }`}
+                          >
+                            {actualizandoPagoId === t.id
+                              ? 'GUARDANDO...'
+                              : t.pagado
+                              ? 'PAGADO'
+                              : 'NO PAGADO'}
+                          </button>
                         </td>
                       </tr>
                     ))

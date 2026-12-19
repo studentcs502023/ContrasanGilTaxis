@@ -254,11 +254,37 @@ def deleteUsuarioLogico(db: Session, usuario_id: int):
         )
 
 
+_TAXISTA_PAGADO_SCHEMA_READY = False
+
+
+def ensure_taxista_pagado_schema(db: Session) -> None:
+    """Asegura que la columna `pagado` exista en la tabla `taxistas`."""
+    global _TAXISTA_PAGADO_SCHEMA_READY
+    if _TAXISTA_PAGADO_SCHEMA_READY:
+        return
+
+    existe = db.execute(text("""
+        SELECT COUNT(*) AS total
+        FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'taxistas'
+          AND COLUMN_NAME = 'pagado'
+    """)).scalar()
+
+    if not existe:
+        db.execute(text("ALTER TABLE taxistas ADD COLUMN pagado BOOLEAN NOT NULL DEFAULT FALSE"))
+        db.commit()
+
+    _TAXISTA_PAGADO_SCHEMA_READY = True
+
+
 def getAdminResumen(db: Session) -> dict:
     """
     Retorna resumen completo para el Panel Administrador:
     administradores (máx. 3), clientes registrados, taxistas y opiniones de clientes.
     """
+    ensure_taxista_pagado_schema(db)
+
     admins = db.execute(text("""
         SELECT id, nombre, telefono, email, creado_en
         FROM usuarios
@@ -280,7 +306,8 @@ def getAdminResumen(db: Session) -> dict:
     taxistas = db.execute(text("""
         SELECT u.id, u.nombre, u.telefono, u.email, u.creado_en,
                t.placa, t.modelo_vehiculo, t.numero_licencia,
-               t.estado_servicio, t.traccar_device_id
+               t.estado_servicio, t.traccar_device_id,
+               COALESCE(t.pagado, FALSE) AS pagado
         FROM usuarios u
         INNER JOIN taxistas t ON u.id = t.usuario_id
         WHERE u.rol IN ('TAXISTA', 'CONDUCTOR') AND u.estado_cuenta = 'ACTIVO'
@@ -305,9 +332,43 @@ def getAdminResumen(db: Session) -> dict:
         "max_admins": 3,
         "admins": [dict(r) for r in admins],
         "clientes": [dict(r) for r in clientes],
-        "taxistas": [dict(r) for r in taxistas],
+        "taxistas": [{**dict(r), "pagado": bool(r.get("pagado"))} for r in taxistas],
         "opiniones": [dict(r) for r in opiniones],
     }
+
+
+def updateTaxistaPagado(db: Session, usuario_id: int, pagado: bool) -> dict:
+    """Actualiza el estado de pago (PAGADO / NO PAGADO) de un taxista."""
+    ensure_taxista_pagado_schema(db)
+    try:
+        res = db.execute(
+            text("""
+                UPDATE taxistas
+                SET pagado = :pagado,
+                    actualizado_en = CURRENT_TIMESTAMP
+                WHERE usuario_id = :usuario_id
+            """),
+            {"pagado": bool(pagado), "usuario_id": usuario_id},
+        )
+        if res.rowcount == 0:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Taxista no encontrado.",
+            )
+        db.commit()
+        return {
+            "usuario_id": usuario_id,
+            "pagado": bool(pagado),
+            "mensaje": f"Estado de pago actualizado a {'PAGADO' if pagado else 'NO PAGADO'}.",
+        }
+    except HTTPException:
+        raise
+    except SQLAlchemyError as e:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error al actualizar el estado de pago: {str(e)}",
+        )
 
 
 def importarTaxistasDesdeCsv(db: Session, contenido_bytes: bytes) -> dict:

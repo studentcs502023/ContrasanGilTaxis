@@ -74,6 +74,20 @@ async def post_importar_taxistas_csv(
     return serviceUsuarios.importarTaxistasDesdeCsv(db, contenido)
 
 
+@router.patch(
+    "/admin/taxistas/{usuario_id}/pagado",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(get_current_user), Depends(permitir_admin)],
+    summary="Cambiar estado de pago (PAGADO / NO PAGADO) de un taxista (Solo Admin)",
+)
+async def patch_taxista_pagado(
+    datos: models.TaxistaPagadoUpdate,
+    usuario_id: int = Path(..., description="ID del taxista", gt=0),
+    db: Session = Depends(get_db),
+):
+    return serviceUsuarios.updateTaxistaPagado(db, usuario_id, datos.pagado)
+
+
 @router.get(
     "",
     response_model=List[models.Usuario],

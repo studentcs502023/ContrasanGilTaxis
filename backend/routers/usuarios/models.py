@@ -41,3 +41,7 @@ class Usuario(UsuarioBase):
 
     class Config:
         from_attributes = True
+
+
+class TaxistaPagadoUpdate(BaseModel):
+    pagado: bool = Field(..., description="Indica si el taxista está al día (True) o no pagado (False)")
