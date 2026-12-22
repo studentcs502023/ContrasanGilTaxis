@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   ShieldCheck,
   Users,
-  Car,
+  Bike,
   MessageSquare,
   Crown,
   Star,
@@ -241,12 +241,14 @@ export const PanelAdmin = () => {
         {/* Header */}
         <header className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-slate-900/90 border border-slate-800 p-5 rounded-2xl shadow-xl">
           <div className="flex items-center gap-3">
-            <div className="h-11 w-11 rounded-xl bg-amber-500/20 border border-amber-400/50 flex items-center justify-center">
-              <ShieldCheck className="h-6 w-6 text-amber-400" />
-            </div>
+            <img
+              src="/logo-ferrari.jpg"
+              alt="DOMICILIOS FERRARI"
+              className="h-12 w-12 rounded-full object-cover border-2 border-red-500 shadow-lg shrink-0"
+            />
             <div>
-              <h1 className="text-xl font-extrabold text-amber-400">
-                Panel de Administración — Taxis San Gil
+              <h1 className="text-xl font-extrabold text-white">
+                Panel de Administración — <span className="text-red-500">DOMICILIOS FERRARI</span>
               </h1>
               <p className="text-xs text-slate-400">
                 Sesión: <strong className="text-slate-200">{user?.nombre}</strong> (ADMIN)
@@ -269,7 +271,7 @@ export const PanelAdmin = () => {
               onClick={() => abrirModal('TAXISTA')}
               className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-lg cursor-pointer"
             >
-              <Plus className="h-4 w-4" /> Registrar Taxista
+              <Plus className="h-4 w-4" /> Registrar Domiciliario
             </button>
 
             <button
@@ -325,8 +327,8 @@ export const PanelAdmin = () => {
 
           <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
             <div className="flex items-center justify-between text-slate-400 text-xs mb-1">
-              <span>Taxistas Registrados</span>
-              <Car className="h-4 w-4 text-amber-400" />
+              <span>Domiciliarios (Motos)</span>
+              <Bike className="h-4 w-4 text-red-400" />
             </div>
             <p className="text-2xl font-extrabold text-white">{resumen.taxistas.length}</p>
             <p className="text-[11px] text-emerald-400 mt-1">{taxistasEnLinea} disponibles en línea</p>
@@ -365,7 +367,7 @@ export const PanelAdmin = () => {
             <div className="flex flex-wrap gap-1.5">
               {[
                 { id: 'clientes', label: `Clientes (${resumen.clientes.length})` },
-                { id: 'taxistas', label: `Taxistas (${resumen.taxistas.length})` },
+                { id: 'taxistas', label: `Domiciliarios (${resumen.taxistas.length})` },
                 { id: 'opiniones', label: `Opiniones (${resumen.opiniones.length})` },
                 { id: 'admins', label: `Admins (${totalAdmins}/${maxAdmins})` },
               ].map((item) => (
@@ -526,7 +528,12 @@ export const PanelAdmin = () => {
                           )}
                         </td>
                         <td className="px-4 py-3 text-amber-400 font-bold">
-                          {'★'.repeat(Number(o.puntuacion || 0))} ({o.puntuacion}/5)
+                          <span className="inline-flex items-center gap-1">
+                            {Array.from({ length: Number(o.puntuacion || 0) }).map((_, idx) => (
+                              <Star key={idx} className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                            ))}
+                            <span className="ml-1">({o.puntuacion}/5)</span>
+                          </span>
                         </td>
                         <td className="px-4 py-3 text-slate-300 max-w-xs">
                           {o.comentario || <span className="italic text-slate-500">Sin comentario</span>}

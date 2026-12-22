@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { MapPin, Crosshair, Compass } from 'lucide-react';
 import { obtenerPerfilTaxista } from '../api/taxistasService';
 
 const crearCirculoGeoJSON = (lat, lng, radioMetros = 500, puntos = 64) => {
@@ -277,9 +278,9 @@ export const MapaSanGil = ({
       const el = document.createElement('div');
       el.className = 'relative flex items-center justify-center w-10 h-10 z-50 cursor-pointer select-none';
       el.innerHTML = `
-        <span class="absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75 animate-ping"></span>
-        <span data-taxi-icon="true" class="relative flex items-center justify-center w-9 h-9 bg-slate-900 border-2 border-amber-400 rounded-full shadow-2xl text-lg transition-transform duration-300">
-          🚕
+        <span class="absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75 animate-ping"></span>
+        <span data-taxi-icon="true" class="relative flex items-center justify-center w-9 h-9 bg-slate-950 border-2 border-red-500 rounded-full shadow-2xl text-red-400 transition-transform duration-300">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg>
         </span>
       `;
       taxiMarkerRef.current = new maplibregl.Marker({ element: el })
@@ -379,8 +380,8 @@ export const MapaSanGil = ({
           const el = document.createElement('div');
           el.className = 'flex items-center justify-center w-8 h-8 z-30 select-none transition-all duration-500';
           el.innerHTML = `
-            <span class="flex items-center justify-center w-8 h-8 bg-slate-900/90 border border-amber-400 rounded-full shadow-lg text-base" title="Taxi ${taxi.deviceName || id}">
-              🚕
+            <span class="flex items-center justify-center w-8 h-8 bg-slate-950/90 border border-red-500 rounded-full shadow-lg text-red-400" title="Moto ${taxi.deviceName || id}">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg>
             </span>
           `;
           taxisGpsMarkersRef.current[id] = new maplibregl.Marker({ element: el })
@@ -445,9 +446,9 @@ export const MapaSanGil = ({
                 duration: 600,
               });
             }}
-            className="px-3 py-1.5 rounded-full bg-blue-600/95 hover:bg-blue-500 text-white border border-blue-400/60 text-xs font-bold shadow-lg backdrop-blur-md cursor-pointer transition-colors"
+            className="px-3 py-1.5 rounded-full bg-blue-600/95 hover:bg-blue-500 text-white border border-blue-400/60 text-xs font-bold shadow-lg backdrop-blur-md cursor-pointer transition-colors inline-flex items-center gap-1.5"
           >
-            📍 Centrar en mí
+            <MapPin className="h-3.5 w-3.5" /> Centrar en mí
           </button>
         )}
 
@@ -460,9 +461,9 @@ export const MapaSanGil = ({
               const targetLat = modo === 'taxista' ? currentLat : datosTaxiAsignado.lat;
               map.current?.easeTo({ center: [targetLng, targetLat], duration: 600 });
             }}
-            className="px-3 py-1.5 rounded-full bg-slate-900/95 hover:bg-amber-500 hover:text-slate-950 text-amber-300 border border-amber-500/50 text-xs font-bold shadow-lg backdrop-blur-md cursor-pointer transition-colors"
+            className="px-3 py-1.5 rounded-full bg-slate-900/95 hover:bg-red-600 hover:text-white text-red-400 border border-red-500/50 text-xs font-bold shadow-lg backdrop-blur-md cursor-pointer transition-colors inline-flex items-center gap-1.5"
           >
-            🎯 Centrar en el taxi
+            <Crosshair className="h-3.5 w-3.5" /> Centrar en la moto
           </button>
         )}
 
@@ -470,13 +471,13 @@ export const MapaSanGil = ({
           type="button"
           onClick={toggleAngulo3D}
           title="Cambiar ángulo de vista del mapa (2D / 3D)"
-          className={`px-3 py-1.5 rounded-full text-xs font-bold border shadow-lg backdrop-blur-md cursor-pointer transition-colors ${
+          className={`px-3 py-1.5 rounded-full text-xs font-bold border shadow-lg backdrop-blur-md cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
             vista3D
-              ? 'bg-amber-500 text-slate-950 border-amber-300'
+              ? 'bg-red-600 text-white border-red-400'
               : 'bg-slate-900/95 hover:bg-slate-800 text-slate-200 border-slate-700'
           }`}
         >
-          🧭 {vista3D ? 'Vista 2D' : 'Vista 3D'}
+          <Compass className="h-3.5 w-3.5" /> {vista3D ? 'Vista 2D' : 'Vista 3D'}
         </button>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import React, { useState, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Bike } from 'lucide-react';
 import { AuthContext } from '../context/AuthContext';
 
 const FormularioRegistro = () => {
@@ -43,8 +44,9 @@ const FormularioRegistro = () => {
   return (
     <form onSubmit={handleSubmit} className="p-4 bg-slate-800 text-white rounded-lg">
       {/* Camps del formulari */}
-      <button type="submit" className="w-full bg-yellow-400 text-slate-900 font-bold py-2 rounded">
-        Registrarse y Continuar al Mapa 🚕
+      <button type="submit" className="w-full bg-red-600 hover:bg-red-500 text-white font-bold py-2 rounded flex items-center justify-center gap-2">
+        <Bike className="h-4 w-4" />
+        <span>Registrarse y Continuar al Mapa</span>
       </button>
     </form>
   );

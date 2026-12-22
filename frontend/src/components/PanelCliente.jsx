@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { buscarDireccionSanGil, obtenerDireccionPorCoordenadas } from '../api/geocodingService';
 import { BotonLogout } from './BotonLogout';
-import { MapPin, Navigation, Search, Loader2, X, Car, User, PhoneCall, RefreshCw, Star, Bookmark, ShieldCheck, Crown, Zap, Home, Briefcase, Clock, GraduationCap, Route } from 'lucide-react';
+import { ContactoWhatsappFerrari } from './ContactoWhatsappFerrari';
+import { MapPin, Navigation, Search, Loader2, X, Bike, User, PhoneCall, RefreshCw, Star, Bookmark, ShieldCheck, Crown, Zap, Home, Briefcase, Clock, GraduationCap, Route, Globe, MessageCircle, ChevronDown, ChevronUp } from 'lucide-react';
 
 export const PanelCliente = ({
   perfilPasajero,
@@ -26,6 +27,7 @@ export const PanelCliente = ({
   const [modoVipPedido, setModoVipPedido] = useState('atajos'); // 'atajos' | 'paradas' (mutuamente excluyentes)
   const [ultimoPedidoGlobal, setUltimoPedidoGlobal] = useState(false);
   const [rutaParadasId, setRutaParadasId] = useState(null);
+  const [mostrarWhatsapp, setMostrarWhatsapp] = useState(false);
 
   const rutasExpress = (estadoVip?.rutas_guardadas || []).filter((r) =>
     ['CASA', 'TRABAJO', 'ESTUDIO', 'FAVORITO'].includes(r.tipo_express)
@@ -142,27 +144,22 @@ export const PanelCliente = ({
         
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <span className="text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2.5 py-1 rounded-full flex items-center gap-1.5 animate-pulse">
-            <Car className="h-3.5 w-3.5" /> Taxista en camino
+            <Bike className="h-3.5 w-3.5" /> Domiciliario en camino
           </span>
-          <span className="text-xs text-slate-400 font-mono">Viaje #{servicioActivo.id}</span>
+          <span className="text-xs text-slate-400 font-mono">Servicio #{servicioActivo.id}</span>
         </div>
 
         <div className="flex flex-col items-center justify-center bg-slate-800/40 p-3 rounded-xl border border-slate-700/50">
-          <img
-            src="/assets/gif-taxi-animado.gif"
-            alt="Taxi en camino"
-            className="h-20 object-contain drop-shadow-md"
-            onError={(e) => {
-              e.target.style.display = 'none';
-            }}
-          />
+          <div className="h-14 w-14 rounded-full bg-red-500/15 border border-red-500/40 flex items-center justify-center mb-1">
+            <Bike className="h-7 w-7 text-red-400 animate-bounce" />
+          </div>
           <div className="text-center mt-1">
             <p className="text-[11px] font-semibold text-amber-400 flex items-center justify-center gap-1">
-              <ShieldCheck className="h-3.5 w-3.5 text-amber-400" /> Monitoreando ruta por GPS
+              <ShieldCheck className="h-3.5 w-3.5 text-amber-400" /> Monitoreando moto por GPS
             </p>
             {posicionTaxiEnVivo && (
               <p className="text-[10px] text-slate-400 font-mono mt-0.5">
-                Ubicación Taxi: {posicionTaxiEnVivo.lat.toFixed(4)}, {posicionTaxiEnVivo.lng.toFixed(4)}
+                Ubicación Moto: {posicionTaxiEnVivo.lat.toFixed(6)}, {posicionTaxiEnVivo.lng.toFixed(6)}
               </p>
             )}
           </div>
@@ -205,32 +202,29 @@ export const PanelCliente = ({
   if (cargandoSolicitud) {
     return (
       <div className="absolute top-4 left-4 right-4 md:left-6 md:w-96 z-10 bg-slate-900/95 backdrop-blur-md border border-slate-800 p-6 rounded-2xl shadow-2xl text-white text-center space-y-4">
-        <div className="relative flex justify-center items-center py-2">
-          <img
-            src="/assets/gif-buscando-taxi.gif"
-            alt="Buscando taxi..."
-            className="h-24 object-contain"
-            onError={(e) => { e.target.style.display = 'none'; }}
-          />
-          <div className="absolute h-16 w-16 rounded-full border-4 border-amber-400/20 animate-ping" />
+        <div className="relative flex justify-center items-center py-4">
+          <div className="h-14 w-14 rounded-full bg-red-500/20 border border-red-500/50 flex items-center justify-center">
+            <Bike className="h-7 w-7 text-red-400" />
+          </div>
+          <div className="absolute h-16 w-16 rounded-full border-4 border-red-500/30 animate-ping" />
         </div>
         <div>
           <h4 className="font-bold text-base text-slate-100 flex items-center justify-center gap-1.5">
-            {ultimoPedidoGlobal ? 'Buscando en toda la ciudad...' : 'Buscando taxis cercanos...'}
+            {ultimoPedidoGlobal ? 'Buscando en toda la ciudad...' : 'Buscando motos cercanas...'}
             {estadoVip?.es_vip && (
-              <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full">
-                ⚡ Fast-Track
+              <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full inline-flex items-center gap-1">
+                <Zap className="h-3 w-3" /> Fast-Track
               </span>
             )}
           </h4>
           <p className="text-xs text-slate-400 mt-1">
             {ultimoPedidoGlobal
               ? (estadoVip?.es_vip
-                  ? 'Notificando a TODOS los taxistas (50 km) • Prioridad VIP • 7 min de espera (solo poco tráfico)'
-                  : 'Notificando a TODOS los conductores disponibles en San Gil (alcance 50 km)')
+                  ? 'Notificando a TODOS los domiciliarios (50 km) • Prioridad VIP • 7 min de espera (solo poco tráfico)'
+                  : 'Notificando a TODOS los domiciliarios disponibles en San Gil (alcance 50 km)')
               : (estadoVip?.es_vip
                   ? 'Prioridad VIP activa • Radio cercano de 500 m • 7 min de espera (solo zonas con poco tráfico)'
-                  : 'Notificando a los conductores disponibles en San Gil (1 km)')}
+                  : 'Notificando a los domiciliarios disponibles en San Gil (1 km)')}
           </p>
         </div>
         <button
@@ -250,14 +244,21 @@ export const PanelCliente = ({
     <div className="absolute top-4 left-4 right-4 md:left-6 md:w-96 z-10 bg-slate-900/95 backdrop-blur-md border border-slate-800 p-4 rounded-2xl shadow-2xl text-white">
       
       <div className="flex items-center justify-between border-b border-slate-800 pb-2.5 mb-3">
-        <div className="flex items-center gap-2">
-          <Navigation className="h-4 w-4 text-amber-400" />
-          <div>
-            <h3 className="text-sm font-bold text-slate-100 leading-tight">
-              Hola, {perfilPasajero?.nombre || 'Pasajero'}
+        <div className="flex items-center gap-2.5 min-w-0">
+          <img
+            src="/logo-ferrari.jpg"
+            alt="DOMICILIOS FERRARI"
+            className="h-9 w-9 rounded-full object-cover border border-red-500/70 shrink-0"
+          />
+          <div className="min-w-0">
+            <span className="text-[10px] font-black tracking-wider text-red-400 uppercase block leading-none mb-0.5">
+              DOMICILIOS FERRARI
+            </span>
+            <h3 className="text-sm font-bold text-slate-100 leading-tight truncate">
+              Hola, {perfilPasajero?.nombre || 'Cliente'}
             </h3>
             {perfilPasajero?.barrio_frecuente && (
-              <span className="text-[10px] text-slate-400 block">
+              <span className="text-[10px] text-slate-400 block truncate">
                 Barrio: {perfilPasajero.barrio_frecuente}
               </span>
             )}
@@ -355,7 +356,7 @@ export const PanelCliente = ({
                     >
                       {icono}
                       <span>{etiqueta}</span>
-                      <span className="text-[10px] opacity-80">🌐</span>
+                      <Globe className="h-3 w-3 opacity-80" />
                     </button>
                   );
                 })}
@@ -417,7 +418,8 @@ export const PanelCliente = ({
                   onClick={() => seleccionarFavorita(fav)}
                   className="text-[11px] bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 px-2.5 py-1 rounded-xl border border-slate-700/80 shrink-0 transition-all flex items-center gap-1"
                 >
-                  📍 <span className="font-semibold">{fav.etiqueta}:</span> {fav.direccion_texto}
+                  <MapPin className="h-3 w-3 text-red-400 shrink-0" />
+                  <span className="font-semibold">{fav.etiqueta}:</span> {fav.direccion_texto}
                 </button>
               ))}
             </div>
@@ -436,7 +438,7 @@ export const PanelCliente = ({
               </span>
               {miUbicacion && (
                 <span className="block text-[10px] font-mono text-slate-400">
-                  {miUbicacion.lat.toFixed(4)}, {miUbicacion.lng.toFixed(4)}
+                  {miUbicacion.lat.toFixed(6)}, {miUbicacion.lng.toFixed(6)}
                 </span>
               )}
             </div>
@@ -489,25 +491,43 @@ export const PanelCliente = ({
 
         {/* 🔴 NUEVA SECCIÓN DE BOTONES */}
         <div className="flex flex-col gap-2 mt-3">
-          {/* 1. Botón de búsqueda local (500m) */}
+          {/* 1. Botón de búsqueda local (500m / 1km) */}
           <button
             disabled={!miUbicacion || cargandoSolicitud}
             onClick={() => handleConfirmarPedido(false)}
-            className="w-full py-2.5 bg-amber-500 hover:bg-amber-600 disabled:bg-slate-800 disabled:text-slate-600 text-slate-950 font-bold rounded-xl text-xs transition-all shadow-lg active:scale-[0.98]"
+            className="w-full py-2.5 bg-red-600 hover:bg-red-500 disabled:bg-slate-800 disabled:text-slate-600 text-white font-bold rounded-xl text-xs transition-all shadow-lg active:scale-[0.98] flex items-center justify-center gap-2"
           >
-            {busqueda.trim() === '' ? '🚕 Pedir Taxi Cercano (A convenir)' : '🚕 Confirmar y Pedir Taxi Cercano'}
+            <Bike className="h-4 w-4 shrink-0" />
+            <span>
+              {busqueda.trim() === '' ? 'Pedir Moto Cercana (A convenir)' : 'Confirmar y Pedir Moto Cercana'}
+            </span>
           </button>
 
-          {/* 2. Botón de búsqueda global (Todos los taxistas) */}
+          {/* 2. Botón de búsqueda global (Todos los domiciliarios) */}
           <button
             disabled={!miUbicacion || cargandoSolicitud}
             onClick={() => handleConfirmarPedido(true)}
-            title="Notificará a todos los taxistas disponibles en San Gil sin importar la distancia"
+            title="Notificará a todos los domiciliarios disponibles en San Gil sin importar la distancia"
             className="w-full flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 disabled:opacity-50 font-bold py-2.5 px-4 rounded-xl border border-slate-600 shadow-md transition-all active:scale-[0.98] text-xs"
           >
-            <span className="text-lg">🌐</span>
-            Enviar solicitud a TODOS los taxistas
+            <Globe className="h-4 w-4 text-sky-400 shrink-0" />
+            <span>Enviar solicitud a TODOS los domiciliarios</span>
           </button>
+
+          {/* 3. Contacto directo WhatsApp DOMICILIOS FERRARI */}
+          <button
+            type="button"
+            onClick={() => setMostrarWhatsapp((prev) => !prev)}
+            className="w-full flex items-center justify-between bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-300 border border-emerald-500/40 font-bold py-2 px-3 rounded-xl text-xs transition-colors"
+          >
+            <span className="flex items-center gap-2">
+              <MessageCircle className="h-4 w-4 text-emerald-400" />
+              Contacto directo WhatsApp
+            </span>
+            {mostrarWhatsapp ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </button>
+
+          {mostrarWhatsapp && <ContactoWhatsappFerrari compacto />}
         </div>
 
       </div>

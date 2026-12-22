@@ -326,6 +326,8 @@ export const VistaMapa = () => {
   const ultimoEnvioGpsRef = useRef({ lat: null, lng: null, ts: 0 });
   const miUbicacionRef = useRef(miUbicacion);
   miUbicacionRef.current = miUbicacion;
+  const esGpsRealRef = useRef(esGpsReal);
+  esGpsRealRef.current = esGpsReal;
   const telemetriaRef = useRef(telemetria);
   telemetriaRef.current = telemetria;
 
@@ -339,6 +341,7 @@ export const VistaMapa = () => {
     const intervaloMs = enCarrera ? 3000 : 20000;
 
     const enviarSiAplica = () => {
+      if (!esGpsRealRef.current) return;
       const pos = miUbicacionRef.current;
       const tel = telemetriaRef.current || {};
       if (!pos?.lat || !pos?.lng) return;
@@ -366,7 +369,7 @@ export const VistaMapa = () => {
     enviarSiAplica();
     const timer = setInterval(enviarSiAplica, intervaloMs);
     return () => clearInterval(timer);
-  }, [esTaxista, perfilTaxista?.placa, user?.id, Boolean(carreraTaxista)]);
+  }, [esTaxista, perfilTaxista?.placa, user?.id, Boolean(carreraTaxista), esGpsReal]);
 
   // 🔴 AQUÍ INTEGRAMOS LA LÓGICA DEL BOTÓN GLOBAL
   const handleSolicitarTaxi = async (datosDestino) => {

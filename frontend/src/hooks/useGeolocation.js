@@ -21,10 +21,20 @@ export const useGeolocation = () => {
     const validarYEstablecerUbicacion = (posicion) => {
       const { latitude, longitude, speed, heading, accuracy } = posicion.coords;
 
-      // 🛑 FILTRO ANTI-PIEDECUESTA / BUCARAMANGA
-      // Rango geográfico válido alrededor de San Gil
-      if (latitude > 6.65 || latitude < 6.45 || longitude < -73.30 || longitude > -73.00) {
-        console.warn('GPS por IP fuera del rango de San Gil. Manteniendo centro de San Gil.');
+      // 🛑 FILTRO ANTI-PIEDECUESTA / BUCARAMANGA Y LECTURAS IP MUY IMPRECISAS
+      // Rango geográfico válido alrededor de San Gil y precisión <= 1500m
+      const fueraDeSanGil =
+        latitude > 6.65 || latitude < 6.45 || longitude < -73.30 || longitude > -73.00;
+      const lecturaMuyImprecisa = Number.isFinite(accuracy) && accuracy > 1500;
+
+      console.info(
+        `📡 GPS navegador: lat=${latitude}, lng=${longitude}, accuracy=${Math.round(accuracy || 0)}m`
+      );
+
+      if (fueraDeSanGil || lecturaMuyImprecisa) {
+        console.warn(
+          `GPS descartado (${fueraDeSanGil ? 'fuera de San Gil' : `accuracy ${Math.round(accuracy)}m`}). Manteniendo centro de San Gil.`
+        );
         setUbicacion(SAN_GIL_CENTRO);
         setEsGpsReal(false);
       } else {
@@ -48,11 +58,11 @@ export const useGeolocation = () => {
       setCargando(false);
     };
 
-    // Configuración optimizada
+    // Alta precisión para obtener 6+ decimales reales desde GPS móvil
     const opciones = {
-      enableHighAccuracy: false, // Iniciar en false para evitar timeouts en PC
-      timeout: 10000,            // Aumentado a 10 segundos para mayor tolerancia
-      maximumAge: 30000,         // Reutilizar caché reciente durante 30 segundos
+      enableHighAccuracy: true,
+      timeout: 15000,
+      maximumAge: 5000,
     };
 
     const watchId = navigator.geolocation.watchPosition(

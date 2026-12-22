@@ -5,7 +5,7 @@ import { obtenerPosicionesGps, obtenerPosicionTaxi } from '../api/traccarService
 import { obtenerDireccionPorCoordenadas } from '../api/geocodingService';
 import { anunciarCarreraAceptada } from '../utils/vozTaxista';
 import { BotonLogout } from './BotonLogout';
-import { Car, User, MapPin, ShieldCheck, CheckCircle, Navigation, Radio, ChevronDown, ChevronUp, Volume2 } from 'lucide-react';
+import { Bike, User, MapPin, ShieldCheck, CheckCircle, Navigation, Radio, ChevronDown, ChevronUp, Volume2, Zap, Route } from 'lucide-react';
 
 
 
@@ -160,22 +160,24 @@ export const PanelTaxista = ({
 
       <div className="flex items-center justify-between border-b border-slate-800 pb-3">
 
-        <div>
-
-          <h3 className="text-sm font-bold text-slate-100 flex items-center gap-1.5">
-
-            <Car className="h-4 w-4 text-amber-400" />
-
-            {perfilTaxista?.conductor_nombre || perfilTaxista?.nombre || 'Conductor'}
-
-          </h3>
-
-          <span className="text-xs text-amber-400 font-mono font-semibold">
-
-            Placa: {perfilTaxista?.placa || '---'}
-
-          </span>
-
+        <div className="flex items-center gap-2.5 min-w-0">
+          <img
+            src="/logo-ferrari.jpg"
+            alt="DOMICILIOS FERRARI"
+            className="h-9 w-9 rounded-full object-cover border border-red-500/70 shrink-0"
+          />
+          <div className="min-w-0">
+            <span className="text-[10px] font-black tracking-wider text-red-400 uppercase block leading-none mb-0.5">
+              DOMICILIOS FERRARI
+            </span>
+            <h3 className="text-sm font-bold text-slate-100 flex items-center gap-1.5 truncate">
+              <Bike className="h-4 w-4 text-red-400 shrink-0" />
+              {perfilTaxista?.conductor_nombre || perfilTaxista?.nombre || 'Domiciliario'}
+            </h3>
+            <span className="text-xs text-amber-400 font-mono font-semibold">
+              Placa: {perfilTaxista?.placa || '---'}
+            </span>
+          </div>
         </div>
 
 
@@ -214,7 +216,7 @@ export const PanelTaxista = ({
                   {ubicacionLegible || 'San Gil, Santander'}
                 </p>
                 <p className="text-[10px] text-slate-400 font-mono">
-                  {miUbicacion.lat.toFixed(4)}, {miUbicacion.lng.toFixed(4)}
+                  {miUbicacion.lat.toFixed(6)}, {miUbicacion.lng.toFixed(6)}
                 </p>
               </>
             ) : (
@@ -258,7 +260,7 @@ export const PanelTaxista = ({
                       {pos.uniqueId || pos.deviceName || `ID: ${pos.deviceId || pos.id}`}
                     </span>
                     <span className="text-emerald-400 font-semibold">
-                      {pos.latitude?.toFixed(4)}, {pos.longitude?.toFixed(4)}
+                      {pos.latitude?.toFixed(6)}, {pos.longitude?.toFixed(6)}
                     </span>
                   </div>
                 ))}
@@ -286,9 +288,9 @@ export const PanelTaxista = ({
               {servicioActivo.es_prioridad_vip && (
                 <span
                   title="Los tiempos de espera solo aplican para zonas con poco tráfico"
-                  className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-1.5 py-0.5 rounded-full"
+                  className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-1.5 py-0.5 rounded-full inline-flex items-center gap-1"
                 >
-                  ⚡ VIP ({servicioActivo.tiempo_espera_min || 7} min espera · poco tráfico)
+                  <Zap className="h-3 w-3" /> VIP ({servicioActivo.tiempo_espera_min || 7} min espera · poco tráfico)
                 </span>
               )}
 
@@ -415,8 +417,8 @@ export const PanelTaxista = ({
                         <User className="h-3.5 w-3.5 text-blue-400 shrink-0" />
                         <span className="truncate">{solicitud.direccion_origen}</span>
                         {solicitud.es_prioridad_vip && (
-                          <span className="text-[10px] bg-amber-500 text-slate-950 font-extrabold px-1.5 py-0.5 rounded-full">
-                            ⚡ VIP FAST-TRACK
+                          <span className="text-[10px] bg-amber-500 text-slate-950 font-extrabold px-1.5 py-0.5 rounded-full inline-flex items-center gap-1">
+                            <Zap className="h-3 w-3" /> VIP FAST-TRACK
                           </span>
                         )}
 
@@ -455,8 +457,11 @@ export const PanelTaxista = ({
                   )}
 
                   {Array.isArray(solicitud.paradas) && solicitud.paradas.length > 1 && (
-                    <p className="text-[10px] text-slate-300">
-                      🗺️ <strong>Paradas:</strong> {solicitud.paradas.map((p) => p.nombre).join(' → ')}
+                    <p className="text-[10px] text-slate-300 flex items-center gap-1">
+                      <Route className="h-3 w-3 text-amber-400 shrink-0" />
+                      <span>
+                        <strong>Paradas:</strong> {solicitud.paradas.map((p) => p.nombre).join(' → ')}
+                      </span>
                     </p>
                   )}
 
