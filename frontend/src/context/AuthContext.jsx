@@ -100,10 +100,17 @@ export const AuthProvider = ({ children }) => {
 
   if (loading) {
     return (
-      <div className="flex h-screen w-full items-center justify-center bg-slate-900 text-white">
+      <div className="flex h-screen w-full items-center justify-center bg-slate-950 text-white">
         <div className="flex flex-col items-center gap-3">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-yellow-400 border-t-transparent"></div>
-          <p className="animate-pulse font-semibold">Cargando Taxis San Gil...</p>
+          <img
+            src="/logo-ferrari.jpg"
+            alt="DOMICILIOS FERRARI"
+            className="h-16 w-16 rounded-full object-cover border-2 border-red-500 shadow-lg"
+          />
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-red-500 border-t-transparent"></div>
+          <p className="animate-pulse font-bold tracking-wide">
+            Cargando <span className="text-red-500">DOMICILIOS FERRARI</span>...
+          </p>
         </div>
       </div>
     );
