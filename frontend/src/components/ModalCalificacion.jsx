@@ -52,8 +52,8 @@ export const ModalCalificacion = ({ viajeId, onCalificacionGuardada, onClose }) 
           </button>
         )}
 
-        <h3 className="text-xl font-bold text-amber-400 mb-1">¡Viaje Finalizado!</h3>
-        <p className="text-xs text-slate-400 mb-4">¿Cómo estuvo tu experiencia en la carrera?</p>
+        <h3 className="text-xl font-bold text-red-400 mb-1">¡Servicio Finalizado!</h3>
+        <p className="text-xs text-slate-400 mb-4">¿Cómo estuvo tu experiencia con DOMICILIOS FERRARI?</p>
 
         {errorMsg && (
           <div className="mb-3 p-2 bg-red-500/10 border border-red-500/30 text-red-400 text-xs rounded-lg text-left">
@@ -96,10 +96,10 @@ export const ModalCalificacion = ({ viajeId, onCalificacionGuardada, onClose }) 
           <button
             type="submit"
             disabled={cargando}
-            className="w-full py-3 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            className="w-full py-3 bg-red-600 hover:bg-red-500 text-white font-bold text-sm rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
           >
             {cargando ? (
-              <Loader2 className="h-4 w-4 animate-spin text-slate-950" />
+              <Loader2 className="h-4 w-4 animate-spin text-white" />
             ) : (
               <>
                 <Send className="h-4 w-4" />

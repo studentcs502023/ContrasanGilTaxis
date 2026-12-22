@@ -470,9 +470,9 @@ export const VistaMapa = () => {
   return (
     <div className="relative w-full h-[100dvh] overflow-hidden bg-slate-950">
       <div className="absolute bottom-4 left-4 z-40 flex items-center gap-2 px-3 py-1.5 bg-slate-900/90 border border-slate-700/80 rounded-full shadow-lg backdrop-blur-md">
-        <Radio className="h-4 w-4 text-amber-400 animate-pulse" />
+        <Radio className="h-4 w-4 text-red-400 animate-pulse" />
         <span className="text-xs font-semibold text-slate-200">
-          GPS Activo ({taxisGps.length} {taxisGps.length === 1 ? 'taxi' : 'taxis'})
+          GPS Activo ({taxisGps.length} {taxisGps.length === 1 ? 'moto' : 'motos'})
         </span>
       </div>
 
@@ -481,18 +481,18 @@ export const VistaMapa = () => {
           <button
             type="button"
             onClick={() => navigate('/registro')}
-            className="flex items-center gap-1.5 px-3 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl transition-all shadow-xl cursor-pointer"
-            title="Registrar nuevo taxista o usuario"
+            className="flex items-center gap-1.5 px-3 py-2.5 bg-red-600 hover:bg-red-500 text-white font-bold text-xs rounded-xl transition-all shadow-xl cursor-pointer"
+            title="Registrar nuevo domiciliario o usuario"
           >
             <ShieldCheck className="h-4 w-4" />
-            <span>Registrar Taxista</span>
+            <span>Registrar Domiciliario</span>
           </button>
         )}
         {esTaxista && (
           <button
             type="button"
             onClick={() => setModalHistorialAbierto(true)}
-            className="flex items-center gap-2 px-3 py-2.5 bg-slate-900/90 hover:bg-slate-800 text-amber-400 font-bold text-xs border border-slate-700 hover:border-amber-500/50 rounded-xl transition-all shadow-xl backdrop-blur-md cursor-pointer"
+            className="flex items-center gap-2 px-3 py-2.5 bg-slate-900/90 hover:bg-slate-800 text-red-400 font-bold text-xs border border-slate-700 hover:border-red-500/50 rounded-xl transition-all shadow-xl backdrop-blur-md cursor-pointer"
             title="Ver Historial de Calificaciones"
           >
             <History className="h-4 w-4" />

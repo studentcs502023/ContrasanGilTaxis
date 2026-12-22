@@ -16,6 +16,10 @@ import {
   Loader2,
   GraduationCap,
   Star,
+  Bike,
+  Package,
+  ShieldCheck,
+  UserCheck,
 } from 'lucide-react';
 import vipService from '../api/vipService';
 
@@ -27,10 +31,10 @@ const ATAJOS_EXPRESS = [
 ];
 
 const PREFERENCIAS_OPCIONES = [
-  { key: 'mascota_pequena', label: 'Va con mascota pequeña', icon: '🐾' },
-  { key: 'baul_amplio', label: 'Necesita baúl amplio (mercado/maletas)', icon: '🧳' },
-  { key: 'adulto_mayor', label: 'Viaja con adulto mayor (esperar en puerta)', icon: '👴' },
-  { key: 'viaje_silencio', label: 'Prefiere viaje en silencio', icon: '🤫' },
+  { key: 'baul_amplio', label: 'Necesita moto con baúl / caja amplia', icon: Package },
+  { key: 'adulto_mayor', label: 'Moto de altura baja / cómoda para subir', icon: Bike },
+  { key: 'mascota_pequena', label: 'Lleva paquete o carga delicada', icon: ShieldCheck },
+  { key: 'viaje_silencio', label: 'Necesita casco adicional para pasajero', icon: UserCheck },
 ];
 
 export const ModalVipPasajero = ({
@@ -586,24 +590,25 @@ export const ModalVipPasajero = ({
                 <div className="space-y-2">
                   {PREFERENCIAS_OPCIONES.map((op) => {
                     const activo = Boolean(prefs[op.key]);
+                    const IconoPref = op.icon;
                     return (
                       <label
                         key={op.key}
                         className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer transition-colors ${
                           activo
-                            ? 'bg-amber-500/10 border-amber-500/50 text-amber-200'
+                            ? 'bg-red-500/15 border-red-500/50 text-red-100'
                             : 'bg-slate-800/60 border-slate-700 text-slate-300'
                         }`}
                       >
-                        <span className="text-xs flex items-center gap-2">
-                          <span>{op.icon}</span>
+                        <span className="text-xs flex items-center gap-2.5">
+                          <IconoPref className={`h-4 w-4 shrink-0 ${activo ? 'text-red-400' : 'text-slate-400'}`} />
                           <span>{op.label}</span>
                         </span>
                         <input
                           type="checkbox"
                           checked={activo}
                           onChange={(e) => setPrefs({ ...prefs, [op.key]: e.target.checked })}
-                          className="accent-amber-500 h-4 w-4"
+                          className="accent-red-500 h-4 w-4"
                         />
                       </label>
                     );

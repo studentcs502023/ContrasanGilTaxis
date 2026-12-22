@@ -269,7 +269,7 @@ export const PanelAdmin = () => {
             <button
               type="button"
               onClick={() => abrirModal('TAXISTA')}
-              className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-lg cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-lg cursor-pointer"
             >
               <Plus className="h-4 w-4" /> Registrar Domiciliario
             </button>
@@ -377,7 +377,7 @@ export const PanelAdmin = () => {
                   onClick={() => setTab(item.id)}
                   className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
                     tab === item.id
-                      ? 'bg-amber-500 text-slate-950'
+                      ? 'bg-red-600 text-white'
                       : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                   }`}
                 >

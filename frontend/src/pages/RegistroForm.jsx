@@ -3,7 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { PoliticasModal } from '../components/PoliticasModal';
 import BotonNavegarLogin from '../buttoms/BotonNavegarLogin'; 
-import { User, Phone, Mail, Lock, Car, CreditCard, ShieldCheck, Loader2 } from 'lucide-react';
+import { User, Phone, Mail, Lock, Bike, CreditCard, ShieldCheck, Loader2 } from 'lucide-react';
 
 export const RegistroForm = ({ onRegistroExitoso }) => {
   const { registro, login, user } = useAuth();
@@ -46,7 +46,7 @@ export const RegistroForm = ({ onRegistroExitoso }) => {
     }
 
     if (esTaxista && !formData.placa.trim()) {
-      setErrorMsg('Debes ingresar la placa del vehículo para registrarte como taxista.');
+      setErrorMsg('Debes ingresar la placa de la moto para registrarte como domiciliario.');
       return;
     }
 
@@ -213,32 +213,32 @@ export const RegistroForm = ({ onRegistroExitoso }) => {
           <select
             value={formData.rol}
             onChange={(e) => setFormData({ ...formData, rol: e.target.value })}
-            className="w-full bg-slate-800 border border-slate-700 p-2 rounded-lg text-sm text-amber-400 font-bold focus:outline-none focus:ring-2 focus:ring-amber-400"
+            className="w-full bg-slate-800 border border-slate-700 p-2 rounded-lg text-sm text-red-400 font-bold focus:outline-none focus:ring-2 focus:ring-red-500"
           >
-            <option value="CLIENTE">Pasajero / Cliente</option>
-            {esAdmin && <option value="TAXISTA">Conductor / Taxista</option>}
+            <option value="CLIENTE">Cliente</option>
+            {esAdmin && <option value="TAXISTA">Domiciliario (Moto)</option>}
             {esAdmin && <option value="ADMIN">Administrador</option>}
           </select>
           {!esAdmin && (
             <p className="text-[11px] text-slate-400 mt-1">
-              El registro de conductores (taxistas) solo puede realizarlo un Administrador.
+              El registro de domiciliarios solo puede realizarlo un Administrador.
             </p>
           )}
         </div>
 
-        {/* CAMPOS DESPLEGABLES EXCLUSIVOS PARA TAXISTA */}
+        {/* CAMPOS DESPLEGABLES EXCLUSIVOS PARA DOMICILIARIO */}
         {esTaxista && (
-          <div className="p-3 bg-slate-800/80 border border-amber-500/30 rounded-xl space-y-3 mt-2 animate-in fade-in">
-            <h4 className="text-xs font-bold text-amber-400 flex items-center gap-1">
-              <Car className="h-4 w-4" /> Datos del Vehículo y Licencia
+          <div className="p-3 bg-slate-800/80 border border-red-500/30 rounded-xl space-y-3 mt-2 animate-in fade-in">
+            <h4 className="text-xs font-bold text-red-400 flex items-center gap-1">
+              <Bike className="h-4 w-4" /> Datos de la Moto y Licencia
             </h4>
 
             <div>
-              <label className="text-[11px] text-slate-300 block mb-1 font-medium">Placa del Vehículo *</label>
+              <label className="text-[11px] text-slate-300 block mb-1 font-medium">Placa de la Moto *</label>
               <input
                 type="text"
                 required={esTaxista}
-                placeholder="Ej: TKG123"
+                placeholder="Ej: TMP4"
                 value={formData.placa}
                 onChange={(e) => setFormData({ ...formData, placa: e.target.value })}
                 className="w-full bg-slate-900 border border-slate-700 p-2 rounded text-sm uppercase font-mono tracking-wider focus:outline-none"
@@ -246,10 +246,10 @@ export const RegistroForm = ({ onRegistroExitoso }) => {
             </div>
 
             <div>
-              <label className="text-[11px] text-slate-300 block mb-1 font-medium">Modelo / Vehículo (Opcional)</label>
+              <label className="text-[11px] text-slate-300 block mb-1 font-medium">Modelo / Moto (Opcional)</label>
               <input
                 type="text"
-                placeholder="Ej: Hyundai Atos 2018"
+                placeholder="Ej: Honda CB125 / AKT NKD"
                 value={formData.modelo_vehiculo}
                 onChange={(e) => setFormData({ ...formData, modelo_vehiculo: e.target.value })}
                 className="w-full bg-slate-900 border border-slate-700 p-2 rounded text-sm focus:outline-none"
@@ -275,7 +275,7 @@ export const RegistroForm = ({ onRegistroExitoso }) => {
         <button
           type="submit"
           disabled={cargando}
-          className="w-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold py-3 rounded-xl transition-colors flex items-center justify-center gap-2 mt-4 cursor-pointer"
+          className="w-full bg-red-600 hover:bg-red-500 text-white font-bold py-3 rounded-xl transition-colors flex items-center justify-center gap-2 mt-4 cursor-pointer"
         >
           {cargando ? <Loader2 className="h-5 w-5 animate-spin" /> : <ShieldCheck className="h-5 w-5" />}
           Continuar al Registro

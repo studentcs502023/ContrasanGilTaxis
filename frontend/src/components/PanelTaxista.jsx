@@ -436,7 +436,7 @@ export const PanelTaxista = ({
 
                       onClick={() => onAceptarCarrera(solicitud.id)}
 
-                      className="bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold px-3 py-1.5 rounded-lg transition-colors shrink-0"
+                      className="bg-red-600 hover:bg-red-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition-colors shrink-0"
 
                     >
 

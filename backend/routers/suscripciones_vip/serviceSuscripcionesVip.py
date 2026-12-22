@@ -31,10 +31,10 @@ def get_wompi_config() -> Dict[str, str]:
     }
 
 PREFERENCIAS_LABELS = {
-    "mascota_pequena": "Va con mascota pequeña",
-    "baul_amplio": "Necesita baúl amplio (mercado/maletas)",
-    "adulto_mayor": "Viaja con adulto mayor (esperar en puerta)",
-    "viaje_silencio": "Prefiere viaje en silencio",
+    "mascota_pequena": "Lleva paquete o carga delicada",
+    "baul_amplio": "Necesita moto con baúl / caja amplia",
+    "adulto_mayor": "Moto de altura baja / cómoda para subir",
+    "viaje_silencio": "Necesita casco adicional para pasajero",
 }
 
 _SCHEMA_INITIALIZED = False

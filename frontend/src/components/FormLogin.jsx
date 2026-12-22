@@ -147,7 +147,7 @@ export const FormLogin = () => {
               onChange={handleChange}
               placeholder="Ej: 3101234567"
               required
-              className="w-full pl-9 pr-4 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-400 transition-colors"
+              className="w-full pl-9 pr-4 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-red-500 transition-colors"
             />
           </div>
         </div>
@@ -166,7 +166,7 @@ export const FormLogin = () => {
               onChange={handleChange}
               placeholder="••••••••"
               required
-              className="w-full pl-9 pr-4 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-400 transition-colors"
+              className="w-full pl-9 pr-4 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-red-500 transition-colors"
             />
           </div>
         </div>
@@ -175,11 +175,11 @@ export const FormLogin = () => {
         <button
           type="submit"
           disabled={cargando}
-          className="w-full mt-2 py-3 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm rounded-xl transition-colors shadow-lg flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+          className="w-full mt-2 py-3 bg-red-600 hover:bg-red-500 text-white font-bold text-sm rounded-xl transition-colors shadow-lg flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
         >
           {cargando ? (
             <>
-              <Loader2 className="h-4 w-4 animate-spin text-slate-950" />
+              <Loader2 className="h-4 w-4 animate-spin text-white" />
               <span>Verificando credenciales...</span>
             </>
           ) : (
@@ -195,7 +195,7 @@ export const FormLogin = () => {
         <button
           type="button"
           onClick={abrirModalRecuperar}
-          className="text-xs text-slate-300 hover:text-amber-400 underline cursor-pointer inline-flex items-center gap-1"
+          className="text-xs text-slate-300 hover:text-red-400 underline cursor-pointer inline-flex items-center gap-1"
         >
           <KeyRound className="h-3.5 w-3.5" /> ¿Olvidaste tu contraseña?
         </button>
@@ -205,7 +205,7 @@ export const FormLogin = () => {
           <button
             type="button"
             onClick={() => navigate('/registro', { state: { telefono: formData.telefono.trim() } })}
-            className="text-amber-400 hover:text-amber-300 font-bold underline cursor-pointer"
+            className="text-red-400 hover:text-red-300 font-bold underline cursor-pointer"
           >
             Regístrate aquí
           </button>
@@ -217,7 +217,7 @@ export const FormLogin = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
           <div className="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
-              <h3 className="text-sm font-bold text-amber-400 flex items-center gap-1.5">
+              <h3 className="text-sm font-bold text-red-400 flex items-center gap-1.5">
                 <KeyRound className="h-4 w-4" /> Recuperar Contraseña
               </h3>
               <button
