@@ -583,11 +583,11 @@ export const PanelAdmin = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
           <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 text-white space-y-4">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="text-sm font-extrabold text-amber-400 flex items-center gap-2">
-                {modalTipo === 'ADMIN' ? <ShieldCheck className="h-4 w-4" /> : <Car className="h-4 w-4" />}
+              <h3 className="text-sm font-extrabold text-red-400 flex items-center gap-2">
+                {modalTipo === 'ADMIN' ? <ShieldCheck className="h-4 w-4" /> : <Bike className="h-4 w-4" />}
                 {modalTipo === 'ADMIN'
                   ? `Agregar Administrador (${totalAdmins}/${maxAdmins})`
-                  : 'Registrar Nuevo Taxista'}
+                  : 'Registrar Nuevo Domiciliario'}
               </h3>
               <button
                 type="button"
@@ -630,7 +630,7 @@ export const PanelAdmin = () => {
                   className="w-full py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-amber-300 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {subiendoCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-                  {subiendoCsv ? 'Importando taxistas...' : 'Importar archivo CSV'}
+                  {subiendoCsv ? 'Importando domiciliarios...' : 'Importar archivo CSV'}
                 </button>
                 {resultadoCsv && (
                   <div className="p-2 rounded-lg bg-slate-900/90 border border-slate-700 text-[11px] space-y-1">
@@ -693,17 +693,17 @@ export const PanelAdmin = () => {
                   <input
                     type="text"
                     required
-                    placeholder="Placa del vehículo (ej. TMP4) *"
+                    placeholder="Placa de la moto (ej. TMP4) *"
                     value={form.placa}
                     onChange={(e) => setForm({ ...form, placa: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-white uppercase font-mono focus:outline-none focus:border-amber-500"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-white uppercase font-mono focus:outline-none focus:border-red-500"
                   />
                   <input
                     type="text"
-                    placeholder="Modelo del vehículo (opcional)"
+                    placeholder="Modelo de la moto (opcional)"
                     value={form.modelo_vehiculo}
                     onChange={(e) => setForm({ ...form, modelo_vehiculo: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:border-amber-500"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:border-red-500"
                   />
                   <input
                     type="text"
@@ -726,7 +726,7 @@ export const PanelAdmin = () => {
                 <button
                   type="submit"
                   disabled={guardando}
-                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-extrabold flex items-center gap-1.5 cursor-pointer"
                 >
                   {guardando && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   Guardar
