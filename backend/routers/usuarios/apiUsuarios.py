@@ -36,13 +36,30 @@ async def post_usuario(
     Endpoint de registro. Solo un ADMIN autenticado puede crear TAXISTA o ADMIN.
     """
     rol_req = usuario.rol.strip().upper()
-    if rol_req in ("TAXISTA", "CONDUCTOR", "ADMIN"):
-        if not current_user or str(current_user.get("rol", "")).upper() != "ADMIN":
+    rol_actual = str((current_user or {}).get("rol", "")).upper()
+    if rol_req in ("TAXISTA", "CONDUCTOR"):
+        if rol_actual not in ("ADMIN", "SECRETARIA"):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Solo un administrador (ADMIN) tiene permiso para registrar taxistas o administradores.",
+                detail="Solo un administrador o secretaria tiene permiso para registrar domiciliarios.",
+            )
+    elif rol_req in ("ADMIN", "SECRETARIA"):
+        if rol_actual != "ADMIN":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Solo un administrador (ADMIN) tiene permiso para registrar secretarias o administradores.",
             )
     return serviceUsuarios.postUsuario(db, usuario)
+
+
+@router.get(
+    "/roles",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(get_current_user), Depends(permitir_autenticado)],
+    summary="Listar roles registrados en la tabla roles",
+)
+async def get_roles(db: Session = Depends(get_db)):
+    return serviceUsuarios.getRoles(db)
 
 
 @router.get(

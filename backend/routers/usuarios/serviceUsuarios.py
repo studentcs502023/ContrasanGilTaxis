@@ -88,6 +88,7 @@ def postUsuario(db: Session, usuario: UsuarioCreate):
     Registra un nuevo usuario guardando el hash Bcrypt en `contrasena_hash`
     e inicializa su perfil dependiente (pasajero o taxista).
     """
+    ensure_secretaria_rol_schema(db)
     rol_normalizado = usuario.rol.strip().upper()
     if rol_normalizado == "ADMIN":
         total_admins = db.execute(
@@ -255,6 +256,72 @@ def deleteUsuarioLogico(db: Session, usuario_id: int):
 
 
 _TAXISTA_PAGADO_SCHEMA_READY = False
+_ROL_SECRETARIA_SCHEMA_READY = False
+
+
+def ensure_secretaria_rol_schema(db: Session) -> None:
+    """
+    Crea la tabla `roles` con los roles del sistema (CLIENTE, TAXISTA, SECRETARIA, ADMIN)
+    y asegura que `usuarios.rol` acepte `SECRETARIA`.
+    """
+    global _ROL_SECRETARIA_SCHEMA_READY
+    if _ROL_SECRETARIA_SCHEMA_READY:
+        return
+
+    db.execute(text("""
+        CREATE TABLE IF NOT EXISTS roles (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            nombre VARCHAR(30) NOT NULL UNIQUE,
+            descripcion VARCHAR(150) NULL,
+            activo BOOLEAN NOT NULL DEFAULT TRUE,
+            creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """))
+
+    roles_base = [
+        ("CLIENTE", "Usuario que solicita domicilios o servicios en moto"),
+        ("TAXISTA", "Domiciliario en moto que realiza los servicios"),
+        ("SECRETARIA", "Operadora de despacho que asigna servicios a domiciliarios"),
+        ("ADMIN", "Administrador general del sistema"),
+    ]
+    for nombre_rol, desc_rol in roles_base:
+        db.execute(
+            text("INSERT IGNORE INTO roles (nombre, descripcion) VALUES (:nombre, :desc)"),
+            {"nombre": nombre_rol, "desc": desc_rol},
+        )
+
+    col_type = db.execute(text("""
+        SELECT COLUMN_TYPE
+        FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'usuarios'
+          AND COLUMN_NAME = 'rol'
+    """)).scalar()
+
+    if col_type:
+        col_str = str(col_type).lower()
+        if col_str.startswith("enum(") and "secretaria" not in col_str:
+            db.execute(
+                text(
+                    "ALTER TABLE usuarios MODIFY COLUMN rol "
+                    "ENUM('CLIENTE', 'TAXISTA', 'ADMIN', 'SECRETARIA') NOT NULL DEFAULT 'CLIENTE'"
+                )
+            )
+
+    db.commit()
+    _ROL_SECRETARIA_SCHEMA_READY = True
+
+
+def getRoles(db: Session):
+    """Retorna la lista de roles activos registrados en la tabla `roles`."""
+    ensure_secretaria_rol_schema(db)
+    rows = db.execute(text("""
+        SELECT id, nombre, descripcion, activo, creado_en
+        FROM roles
+        WHERE activo = TRUE
+        ORDER BY id ASC
+    """)).mappings().all()
+    return [dict(r) for r in rows]
 
 
 def ensure_taxista_pagado_schema(db: Session) -> None:
@@ -281,15 +348,23 @@ def ensure_taxista_pagado_schema(db: Session) -> None:
 def getAdminResumen(db: Session) -> dict:
     """
     Retorna resumen completo para el Panel Administrador:
-    administradores (máx. 3), clientes registrados, taxistas y opiniones de clientes.
+    administradores (máx. 3), secretarias, clientes registrados, taxistas y opiniones de clientes.
     """
     ensure_taxista_pagado_schema(db)
+    ensure_secretaria_rol_schema(db)
 
     admins = db.execute(text("""
         SELECT id, nombre, telefono, email, creado_en
         FROM usuarios
         WHERE rol = 'ADMIN' AND estado_cuenta = 'ACTIVO'
         ORDER BY id ASC
+    """)).mappings().all()
+
+    secretarias = db.execute(text("""
+        SELECT id, nombre, telefono, email, creado_en
+        FROM usuarios
+        WHERE rol = 'SECRETARIA' AND estado_cuenta = 'ACTIVO'
+        ORDER BY id DESC
     """)).mappings().all()
 
     clientes = db.execute(text("""
@@ -328,12 +403,81 @@ def getAdminResumen(db: Session) -> dict:
         LIMIT 100
     """)).mappings().all()
 
+    stats_rows = db.execute(text("""
+        SELECT
+            u.id AS taxista_id,
+            u.nombre,
+            t.placa,
+            COUNT(v.id) AS total_servicios
+        FROM usuarios u
+        INNER JOIN taxistas t ON u.id = t.usuario_id
+        LEFT JOIN solicitudes_viaje v
+            ON v.taxista_id = u.id
+           AND DATE(v.creado_en) = CURDATE()
+           AND v.estado IN ('ACEPTADO', 'EN_CAMINO', 'EN_CURSO', 'FINALIZADO')
+        WHERE u.rol IN ('TAXISTA', 'CONDUCTOR') AND u.estado_cuenta = 'ACTIVO'
+        GROUP BY u.id, u.nombre, t.placa
+        ORDER BY total_servicios DESC, u.nombre ASC
+    """)).mappings().all()
+
+    total_dia = sum(int(r["total_servicios"] or 0) for r in stats_rows)
+    por_domiciliario = [
+        {
+            "taxista_id": r["taxista_id"],
+            "nombre": r["nombre"],
+            "placa": r["placa"],
+            "total_servicios": int(r["total_servicios"] or 0),
+            "porcentaje": round((int(r["total_servicios"] or 0) / total_dia) * 100, 1)
+            if total_dia > 0
+            else 0.0,
+        }
+        for r in stats_rows
+    ]
+    porcentaje_por_id = {p["taxista_id"]: p["porcentaje"] for p in por_domiciliario}
+
+    servicios_hoy_rows = db.execute(text("""
+        SELECT
+            v.id,
+            v.estado,
+            v.direccion_origen,
+            v.destino_texto,
+            v.creado_en,
+            v.finalizado_en,
+            v.taxista_id,
+            up.nombre AS cliente_nombre,
+            ut.nombre AS domiciliario_nombre,
+            t.placa AS domiciliario_placa
+        FROM solicitudes_viaje v
+        LEFT JOIN usuarios up ON v.pasajero_id = up.id
+        LEFT JOIN usuarios ut ON v.taxista_id = ut.id
+        LEFT JOIN taxistas t ON v.taxista_id = t.usuario_id
+        WHERE DATE(v.creado_en) = CURDATE()
+        ORDER BY v.id DESC
+        LIMIT 300
+    """)).mappings().all()
+
+    servicios_hoy = [
+        {
+            **dict(r),
+            "porcentaje_domiciliario": porcentaje_por_id.get(r["taxista_id"], 0.0)
+            if r["taxista_id"]
+            else 0.0,
+        }
+        for r in servicios_hoy_rows
+    ]
+
     return {
         "max_admins": 3,
         "admins": [dict(r) for r in admins],
+        "secretarias": [dict(r) for r in secretarias],
         "clientes": [dict(r) for r in clientes],
         "taxistas": [{**dict(r), "pagado": bool(r.get("pagado"))} for r in taxistas],
         "opiniones": [dict(r) for r in opiniones],
+        "servicios_hoy": servicios_hoy,
+        "estadisticas_dia": {
+            "total_dia": total_dia,
+            "por_domiciliario": por_domiciliario,
+        },
     }
 
 

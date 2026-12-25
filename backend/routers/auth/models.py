@@ -6,6 +6,7 @@ class RolEnum(str, Enum):
     CLIENTE = "CLIENTE"
     TAXISTA = "TAXISTA"
     ADMIN = "ADMIN"
+    SECRETARIA = "SECRETARIA"
 
 # Esquema para datos del vehículo (Taxistas)
 class TaxistaRegistroCreate(BaseModel):

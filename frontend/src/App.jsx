@@ -5,12 +5,15 @@ import VistaMapa from './pages/VistaMapa';
 import FormularioRegistro from './pages/RegistroForm';
 import PaginaLogin from './pages/PaginaLogin';
 import PanelAdmin from './pages/PanelAdmin';
+import PanelSecretaria from './pages/PanelSecretaria';
 
 // Componente para proteger la ruta del mapa si no hay sesión activa
 const RutaProtegida = ({ children }) => {
   const { isAuthenticated, user } = useContext(AuthContext);
   if (!isAuthenticated) return <Navigate to="/login" replace />;
-  if (String(user?.rol || '').toUpperCase() === 'ADMIN') return <Navigate to="/admin" replace />;
+  const rol = String(user?.rol || '').toUpperCase();
+  if (rol === 'ADMIN') return <Navigate to="/admin" replace />;
+  if (rol === 'SECRETARIA') return <Navigate to="/secretaria" replace />;
   return children;
 };
 
@@ -19,6 +22,15 @@ const RutaAdmin = ({ children }) => {
   const { isAuthenticated, user } = useContext(AuthContext);
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   if (String(user?.rol || '').toUpperCase() !== 'ADMIN') return <Navigate to="/mapa" replace />;
+  return children;
+};
+
+// Ruta para Secretaría de Despacho (y Administrador)
+const RutaSecretaria = ({ children }) => {
+  const { isAuthenticated, user } = useContext(AuthContext);
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  const rol = String(user?.rol || '').toUpperCase();
+  if (!['SECRETARIA', 'ADMIN'].includes(rol)) return <Navigate to="/mapa" replace />;
   return children;
 };
 
@@ -40,6 +52,16 @@ function App() {
               <RutaAdmin>
                 <PanelAdmin />
               </RutaAdmin>
+            }
+          />
+
+          {/* Ruta de Despacho para Secretaría */}
+          <Route
+            path="/secretaria"
+            element={
+              <RutaSecretaria>
+                <PanelSecretaria />
+              </RutaSecretaria>
             }
           />
 

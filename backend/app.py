@@ -16,6 +16,8 @@ from routers.calificaciones import apiCalificaciones
 from routers.traccar.apiGps import router as traccar_router
 from routers.traccar import trackingWS
 from routers.webhooks import apiWebhooks
+from connections.database import SessionLocal
+from routers.usuarios.serviceUsuarios import ensure_secretaria_rol_schema
 
 
 app = FastAPI(
@@ -78,6 +80,13 @@ app.include_router(apiWebhooks.router)
 
 @app.on_event("startup")
 async def iniciar_puente_tracking_ws():
+    db = SessionLocal()
+    try:
+        ensure_secretaria_rol_schema(db)
+    except Exception as e:
+        print(f"⚠️ No se pudo inicializar tabla roles al arrancar: {e}")
+    finally:
+        db.close()
     asyncio.create_task(trackingWS.traccar_ws_bridge_loop())
 
 

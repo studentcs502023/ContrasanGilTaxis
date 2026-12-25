@@ -355,7 +355,7 @@ export const PanelTaxista = ({
 
           >
 
-            <CheckCircle className="h-4 w-4" /> Finalizar Carrera
+            <CheckCircle className="h-4 w-4" /> Finalizar Servicio
 
           </button>
 
@@ -363,111 +363,33 @@ export const PanelTaxista = ({
 
       ) : (
 
-        /* 4. VISTA DE RADAR DE BÚSQUEDA Y SOLICITUDES CERCANAS */
+        /* 4. ESTADO DE ESPERA PARA ASIGNACIÓN POR SECRETARÍA */
 
-        <div className="space-y-3">
+        <div className="space-y-2">
 
           <div className="flex items-center justify-between text-xs text-slate-400">
 
-            <span>Solicitudes en Radar (500m)</span>
+            <span>Despacho Central (Secretaría)</span>
 
-            <span className="font-bold text-amber-400">{solicitudesCercanas.length} disponibles</span>
+            <span className={`font-bold ${estadoActual === 'disponible' ? 'text-emerald-400' : 'text-slate-500'}`}>
+              {estadoActual === 'disponible' ? 'Listo para recibir' : 'Desconectado'}
+            </span>
 
           </div>
-
-
 
           {estadoActual !== 'disponible' ? (
 
             <div className="p-3 bg-slate-800/50 rounded-xl text-center text-xs text-slate-400">
 
-              Conéctate a internet ("EN LÍNEA") para empezar a recibir viajes cercanos en el radar.
-
-            </div>
-
-          ) : solicitudesCercanas.length === 0 ? (
-
-            <div className="p-3 bg-slate-800/50 rounded-xl text-center text-xs text-slate-400 animate-pulse">
-
-              Buscando pasajeros a menos de 500 metros...
+              Activa el estado <strong>"EN LÍNEA"</strong> para que Secretaría pueda asignarte un servicio.
 
             </div>
 
           ) : (
 
-            <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
+            <div className="p-3.5 bg-slate-800/50 border border-emerald-500/20 rounded-xl text-center text-xs text-emerald-300 animate-pulse">
 
-              {solicitudesCercanas.map((solicitud) => (
-
-                <div
-                  key={solicitud.id}
-                  className={`p-3 rounded-xl border space-y-2 ${
-                    solicitud.es_prioridad_vip
-                      ? 'bg-amber-500/10 border-amber-500/50'
-                      : 'bg-slate-800 border-slate-700'
-                  }`}
-                >
-
-                  <div className="flex items-center justify-between gap-2">
-
-                    <div className="space-y-0.5 min-w-0">
-
-                      <div className="text-xs font-bold text-amber-400 flex items-center gap-1.5 flex-wrap">
-
-                        <User className="h-3.5 w-3.5 text-blue-400 shrink-0" />
-                        <span className="truncate">{solicitud.direccion_origen}</span>
-                        {solicitud.es_prioridad_vip && (
-                          <span className="text-[10px] bg-amber-500 text-slate-950 font-extrabold px-1.5 py-0.5 rounded-full inline-flex items-center gap-1">
-                            <Zap className="h-3 w-3" /> VIP FAST-TRACK
-                          </span>
-                        )}
-
-                      </div>
-
-                      <div className="text-[10px] text-slate-400">
-
-                        A {Math.round(solicitud.distancia_metros || 150)}m • Espera: {solicitud.tiempo_espera_min || 3} min (solo poco tráfico)
-
-                      </div>
-
-                    </div>
-
-                    <button
-
-                      onClick={() => onAceptarCarrera(solicitud.id)}
-
-                      className="bg-red-600 hover:bg-red-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition-colors shrink-0"
-
-                    >
-
-                      Aceptar
-
-                    </button>
-
-                  </div>
-
-                  {Array.isArray(solicitud.preferencias_vip) && solicitud.preferencias_vip.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
-                      {solicitud.preferencias_vip.map((pref, i) => (
-                        <span key={i} className="text-[10px] bg-slate-900/90 text-amber-200 border border-amber-500/30 px-2 py-0.5 rounded-full">
-                          {pref}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  {Array.isArray(solicitud.paradas) && solicitud.paradas.length > 1 && (
-                    <p className="text-[10px] text-slate-300 flex items-center gap-1">
-                      <Route className="h-3 w-3 text-amber-400 shrink-0" />
-                      <span>
-                        <strong>Paradas:</strong> {solicitud.paradas.map((p) => p.nombre).join(' → ')}
-                      </span>
-                    </p>
-                  )}
-
-                </div>
-
-              ))}
+              En línea · Esperando asignación de servicio desde Secretaría...
 
             </div>
 

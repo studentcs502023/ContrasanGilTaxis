@@ -244,19 +244,30 @@ export const VistaMapa = () => {
   }, [esCliente]);
 
   useEffect(() => {
-    if (!esTaxista) return;
+    if (!esTaxista || carreraTaxista) return;
     let isMounted = true;
-    axiosClient
-      .get('/viajes/mi-carrera-activa')
-      .then((res) => {
-        if (isMounted && res.data) {
-          setCarreraTaxista(res.data);
-          setSolicitudesCercanas([]);
-        }
-      })
-      .catch(() => {});
-    return () => { isMounted = false; };
-  }, [esTaxista]);
+
+    const verificarCarreraAsignada = () => {
+      axiosClient
+        .get('/viajes/mi-carrera-activa')
+        .then((res) => {
+          if (isMounted && res.data) {
+            setCarreraTaxista(res.data);
+            setSolicitudesCercanas([]);
+            anunciarCarreraAceptada(res.data);
+          }
+        })
+        .catch(() => {});
+    };
+
+    verificarCarreraAsignada();
+    const intervaloAsignacion = setInterval(verificarCarreraAsignada, 5000);
+
+    return () => {
+      isMounted = false;
+      clearInterval(intervaloAsignacion);
+    };
+  }, [esTaxista, Boolean(carreraTaxista)]);
 
   useEffect(() => {
     if (!esCliente || !viajeIdActual) return;

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   ShieldCheck,
   Users,
@@ -14,19 +15,25 @@ import {
   UserPlus,
   Upload,
   Download,
+  Headset,
 } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../hooks/useAuth';
 import { BotonLogout } from '../components/BotonLogout';
+import { BarraPorcentajeDomiciliarios } from '../components/BarraPorcentajeDomiciliarios';
 
 export const PanelAdmin = () => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [resumen, setResumen] = useState({
     max_admins: 3,
     admins: [],
+    secretarias: [],
     clientes: [],
     taxistas: [],
     opiniones: [],
+    servicios_hoy: [],
+    estadisticas_dia: { total_dia: 0, por_domiciliario: [] },
   });
   const [cargando, setCargando] = useState(true);
   const [tab, setTab] = useState('clientes'); // 'clientes' | 'taxistas' | 'opiniones' | 'admins'
@@ -195,13 +202,25 @@ export const PanelAdmin = () => {
       setModalTipo(null);
       setFeedback({
         tipo: 'ok',
-        texto: `${modalTipo === 'ADMIN' ? 'Administrador' : 'Taxista'} registrado correctamente.`,
+        texto: `${
+          modalTipo === 'ADMIN'
+            ? 'Administrador'
+            : modalTipo === 'SECRETARIA'
+            ? 'Secretaria'
+            : 'Domiciliario'
+        } registrado correctamente.`,
       });
       await cargarResumen();
     } catch (err) {
+      const detail = err.response?.data?.detail;
+      const textoError = Array.isArray(detail)
+        ? detail.map((d) => d.msg || JSON.stringify(d)).join(' | ')
+        : typeof detail === 'string'
+        ? detail
+        : 'Error al registrar usuario.';
       setFeedback({
         tipo: 'error',
-        texto: err.response?.data?.detail || 'Error al registrar usuario.',
+        texto: textoError,
       });
     } finally {
       setGuardando(false);
@@ -233,6 +252,17 @@ export const PanelAdmin = () => {
       String(o.taxista_nombre || '').toLowerCase().includes(q) ||
       String(o.taxista_placa || '').toLowerCase().includes(q) ||
       String(o.comentario || '').toLowerCase().includes(q)
+  );
+
+  const serviciosFiltrados = (resumen.servicios_hoy || []).filter(
+    (s) =>
+      !q ||
+      String(s.domiciliario_nombre || '').toLowerCase().includes(q) ||
+      String(s.domiciliario_placa || '').toLowerCase().includes(q) ||
+      String(s.cliente_nombre || '').toLowerCase().includes(q) ||
+      String(s.destino_texto || '').toLowerCase().includes(q) ||
+      String(s.direccion_origen || '').toLowerCase().includes(q) ||
+      String(s.estado || '').toLowerCase().includes(q)
   );
 
   return (
@@ -268,10 +298,26 @@ export const PanelAdmin = () => {
 
             <button
               type="button"
+              onClick={() => navigate('/secretaria')}
+              className="px-3.5 py-2 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 text-sky-300 border border-sky-500/40 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Headset className="h-4 w-4" /> Ir a Despacho
+            </button>
+
+            <button
+              type="button"
               onClick={() => abrirModal('TAXISTA')}
               className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-lg cursor-pointer"
             >
               <Plus className="h-4 w-4" /> Registrar Domiciliario
+            </button>
+
+            <button
+              type="button"
+              onClick={() => abrirModal('SECRETARIA')}
+              className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Headset className="h-4 w-4" /> Registrar Secretaria
             </button>
 
             <button
@@ -361,13 +407,18 @@ export const PanelAdmin = () => {
           </div>
         </section>
 
+        {/* Barra de porcentajes de servicios por domiciliario (hoy) */}
+        <BarraPorcentajeDomiciliarios estadisticas={resumen.estadisticas_dia} />
+
         {/* Tabs y Buscador */}
         <section className="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl overflow-hidden">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 p-4 border-b border-slate-800">
             <div className="flex flex-wrap gap-1.5">
               {[
+                { id: 'servicios', label: `Servicios (${(resumen.servicios_hoy || []).length})` },
                 { id: 'clientes', label: `Clientes (${resumen.clientes.length})` },
                 { id: 'taxistas', label: `Domiciliarios (${resumen.taxistas.length})` },
+                { id: 'secretarias', label: `Secretarias (${(resumen.secretarias || []).length})` },
                 { id: 'opiniones', label: `Opiniones (${resumen.opiniones.length})` },
                 { id: 'admins', label: `Admins (${totalAdmins}/${maxAdmins})` },
               ].map((item) => (
@@ -401,6 +452,89 @@ export const PanelAdmin = () => {
           </div>
 
           <div className="overflow-x-auto">
+            {tab === 'servicios' && (
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-800/70 text-slate-400 uppercase text-[10px]">
+                  <tr>
+                    <th className="px-4 py-3">#</th>
+                    <th className="px-4 py-3">Fecha y Hora</th>
+                    <th className="px-4 py-3">Domiciliario</th>
+                    <th className="px-4 py-3">% del Día</th>
+                    <th className="px-4 py-3">Cliente</th>
+                    <th className="px-4 py-3">Destino / Descripción</th>
+                    <th className="px-4 py-3">Estado</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800">
+                  {serviciosFiltrados.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-6 text-center text-slate-500">
+                        No hay servicios registrados hoy.
+                      </td>
+                    </tr>
+                  ) : (
+                    serviciosFiltrados.map((s) => (
+                      <tr key={s.id} className="hover:bg-slate-800/40">
+                        <td className="px-4 py-3 font-mono text-slate-400">#{s.id}</td>
+                        <td className="px-4 py-3 font-mono text-slate-300 whitespace-nowrap">
+                          {s.creado_en
+                            ? new Date(s.creado_en).toLocaleString('es-CO', {
+                                day: '2-digit',
+                                month: '2-digit',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })
+                            : '—'}
+                        </td>
+                        <td className="px-4 py-3 font-semibold text-white">
+                          {s.domiciliario_nombre ? (
+                            <>
+                              {s.domiciliario_nombre}{' '}
+                              {s.domiciliario_placa && (
+                                <span className="text-amber-400 font-mono">
+                                  ({s.domiciliario_placa})
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <span className="text-slate-500 italic">Sin asignar</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/40 text-red-300 font-mono font-bold text-[10px]">
+                            {Number(s.porcentaje_domiciliario || 0)}%
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-slate-300">{s.cliente_nombre || '—'}</td>
+                        <td className="px-4 py-3 text-slate-200 max-w-xs">
+                          <span className="block truncate">{s.destino_texto || 'A convenir'}</span>
+                          {s.direccion_origen && (
+                            <span className="block text-[10px] text-slate-400 truncate">
+                              Origen: {s.direccion_origen}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                              s.estado === 'FINALIZADO'
+                                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                                : s.estado === 'CANCELADO'
+                                ? 'bg-red-500/20 text-red-300 border border-red-500/40'
+                                : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                            }`}
+                          >
+                            {s.estado}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            )}
+
             {tab === 'clientes' && (
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-800/70 text-slate-400 uppercase text-[10px]">
@@ -548,6 +682,41 @@ export const PanelAdmin = () => {
               </table>
             )}
 
+            {tab === 'secretarias' && (
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-800/70 text-slate-400 uppercase text-[10px]">
+                  <tr>
+                    <th className="px-4 py-3">Nombre</th>
+                    <th className="px-4 py-3">Teléfono</th>
+                    <th className="px-4 py-3">Correo</th>
+                    <th className="px-4 py-3">Creado en</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800">
+                  {(resumen.secretarias || []).length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="px-4 py-6 text-center text-slate-500">
+                        Aún no hay secretarias registradas.
+                      </td>
+                    </tr>
+                  ) : (
+                    (resumen.secretarias || []).map((s) => (
+                      <tr key={s.id} className="hover:bg-slate-800/40">
+                        <td className="px-4 py-3 font-semibold text-sky-300 flex items-center gap-1.5">
+                          <Headset className="h-3.5 w-3.5" /> {s.nombre}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-slate-300">{s.telefono}</td>
+                        <td className="px-4 py-3 text-slate-400">{s.email || '—'}</td>
+                        <td className="px-4 py-3 text-slate-400">
+                          {s.creado_en ? new Date(s.creado_en).toLocaleDateString('es-CO') : '—'}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            )}
+
             {tab === 'admins' && (
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-800/70 text-slate-400 uppercase text-[10px]">
@@ -584,9 +753,17 @@ export const PanelAdmin = () => {
           <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 text-white space-y-4">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <h3 className="text-sm font-extrabold text-red-400 flex items-center gap-2">
-                {modalTipo === 'ADMIN' ? <ShieldCheck className="h-4 w-4" /> : <Bike className="h-4 w-4" />}
+                {modalTipo === 'ADMIN' ? (
+                  <ShieldCheck className="h-4 w-4" />
+                ) : modalTipo === 'SECRETARIA' ? (
+                  <Headset className="h-4 w-4" />
+                ) : (
+                  <Bike className="h-4 w-4" />
+                )}
                 {modalTipo === 'ADMIN'
                   ? `Agregar Administrador (${totalAdmins}/${maxAdmins})`
+                  : modalTipo === 'SECRETARIA'
+                  ? 'Registrar Nueva Secretaria'
                   : 'Registrar Nuevo Domiciliario'}
               </h3>
               <button

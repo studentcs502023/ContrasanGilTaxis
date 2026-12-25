@@ -13,7 +13,8 @@ from routers.traccar import trackingWS
 # Definición de permisos de rol
 permitir_cliente = RoleChecker(["CLIENTE", "PASAJERO", "ADMIN"])
 permitir_taxista = RoleChecker(["TAXISTA", "CONDUCTOR", "ADMIN"])
-permitir_ambos = RoleChecker(["CLIENTE", "PASAJERO", "TAXISTA", "CONDUCTOR", "ADMIN"])
+permitir_secretaria = RoleChecker(["SECRETARIA", "ADMIN"])
+permitir_ambos = RoleChecker(["CLIENTE", "PASAJERO", "TAXISTA", "CONDUCTOR", "SECRETARIA", "ADMIN"])
 
 router = APIRouter(
     prefix="/api/viajes",
@@ -154,6 +155,118 @@ def patch_aceptar_viaje(
         db=db, 
         viaje_id=viaje_id, 
         usuario_taxista_id=current_user["id"]
+    )
+
+
+@router.get(
+    "/secretaria/resumen",
+    status_code=status.HTTP_200_OK,
+    summary="Panel de despacho para Secretaría: solicitudes pendientes, en curso y domiciliarios",
+)
+def get_resumen_secretaria(
+    current_user: dict = Depends(permitir_secretaria),
+    db: Session = Depends(get_db),
+):
+    return serviceViajes.getPanelSecretaria(db=db)
+
+
+@router.patch(
+    "/{viaje_id}/asignar",
+    response_model=models.ViajeResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Asignar manualmente un servicio a un domiciliario (Secretaría / Admin)",
+)
+def patch_asignar_viaje_secretaria(
+    datos: models.AsignarDomiciliarioRequest,
+    viaje_id: int = Path(..., description="ID del servicio a asignar", gt=0),
+    current_user: dict = Depends(permitir_secretaria),
+    db: Session = Depends(get_db),
+):
+    return serviceViajes.asignarViajeSecretaria(
+        db=db,
+        viaje_id=viaje_id,
+        taxista_usuario_id=datos.taxista_usuario_id,
+    )
+
+
+@router.post(
+    "/secretaria/servicio-base",
+    response_model=models.ViajeResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Crear y asignar un Servicio Base manual a un domiciliario (Secretaría / Admin)",
+)
+def post_servicio_base_secretaria(
+    datos: models.ServicioBaseCreate,
+    current_user: dict = Depends(permitir_secretaria),
+    db: Session = Depends(get_db),
+):
+    return serviceViajes.crearYAsignarServicioBase(
+        db=db,
+        secretaria_id=current_user["id"],
+        descripcion=datos.descripcion,
+        taxista_usuario_id=datos.taxista_usuario_id,
+    )
+
+
+@router.get(
+    "/secretaria/recurrentes",
+    status_code=status.HTTP_200_OK,
+    summary="Listar servicios recurrentes programados (Secretaría / Admin)",
+)
+def get_servicios_recurrentes(
+    current_user: dict = Depends(permitir_secretaria),
+    db: Session = Depends(get_db),
+):
+    return serviceViajes.listarServiciosRecurrentes(db=db)
+
+
+@router.post(
+    "/secretaria/recurrentes",
+    status_code=status.HTTP_201_CREATED,
+    summary="Registrar un nuevo servicio recurrente (Secretaría / Admin)",
+)
+def post_servicio_recurrente(
+    datos: models.ServicioRecurrenteCreate,
+    current_user: dict = Depends(permitir_secretaria),
+    db: Session = Depends(get_db),
+):
+    return serviceViajes.crearServicioRecurrente(
+        db=db,
+        secretaria_id=current_user["id"],
+        datos=datos,
+    )
+
+
+@router.delete(
+    "/secretaria/recurrentes/{recurrente_id}",
+    status_code=status.HTTP_200_OK,
+    summary="Eliminar un servicio recurrente (Secretaría / Admin)",
+)
+def delete_servicio_recurrente(
+    recurrente_id: int = Path(..., gt=0),
+    current_user: dict = Depends(permitir_secretaria),
+    db: Session = Depends(get_db),
+):
+    return serviceViajes.eliminarServicioRecurrente(db=db, recurrente_id=recurrente_id)
+
+
+@router.post(
+    "/secretaria/recurrentes/{recurrente_id}/asignar",
+    response_model=models.ViajeResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Disparar y asignar un servicio recurrente a un domiciliario",
+)
+def post_asignar_servicio_recurrente(
+    datos: models.ServicioRecurrenteAsignar,
+    recurrente_id: int = Path(..., gt=0),
+    current_user: dict = Depends(permitir_secretaria),
+    db: Session = Depends(get_db),
+):
+    return serviceViajes.asignarServicioRecurrente(
+        db=db,
+        recurrente_id=recurrente_id,
+        secretaria_id=current_user["id"],
+        taxista_usuario_id=datos.taxista_usuario_id,
     )
 
 

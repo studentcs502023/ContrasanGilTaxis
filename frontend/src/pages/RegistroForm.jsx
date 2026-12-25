@@ -217,6 +217,7 @@ export const RegistroForm = ({ onRegistroExitoso }) => {
           >
             <option value="CLIENTE">Cliente</option>
             {esAdmin && <option value="TAXISTA">Domiciliario (Moto)</option>}
+            {esAdmin && <option value="SECRETARIA">Secretaria (Despacho)</option>}
             {esAdmin && <option value="ADMIN">Administrador</option>}
           </select>
           {!esAdmin && (

@@ -137,12 +137,22 @@ def get_optional_current_user(
 
 
 def registrar_nuevo_usuario(db: Session, datos: UsuarioCreate, current_user: Optional[dict] = None):
+    from routers.usuarios.serviceUsuarios import ensure_secretaria_rol_schema
+    ensure_secretaria_rol_schema(db)
+
     rol_str = datos.rol.value if hasattr(datos.rol, 'value') else str(datos.rol).upper()
-    if rol_str in ("TAXISTA", "ADMIN"):
-        if not current_user or str(current_user.get("rol", "")).upper() != "ADMIN":
+    rol_actual = str((current_user or {}).get("rol", "")).upper()
+    if rol_str == "TAXISTA":
+        if rol_actual not in ("ADMIN", "SECRETARIA"):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Solo un administrador (ADMIN) tiene permiso para registrar taxistas o administradores.",
+                detail="Solo un administrador o secretaria tiene permiso para registrar domiciliarios.",
+            )
+    elif rol_str in ("ADMIN", "SECRETARIA"):
+        if rol_actual != "ADMIN":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Solo un administrador (ADMIN) tiene permiso para registrar secretarias o administradores.",
             )
     if rol_str == "ADMIN":
         total_admins = db.execute(
